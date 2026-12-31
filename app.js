@@ -762,8 +762,8 @@ function renderSecList(kind){
    <span class="clean-meta">${label} · גיליון ${it.issue} · ${esc(issueLabel(it))} · ${esc(it.year)}</span>
    <div class="mini-actions">
     <a class="btn burg" href="#/issue/${it.id}?sec=${kind}">${kind==='story'?'לקריאת הסיפור':'לקריאת הפתגם'}</a>
-    <button type="button" class="btn ghost" data-copy="${esc(txt)}" onclick="copyText(this.dataset.copy)">העתקה</button>
-    <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">וואטסאפ</a>
+    <button type="button" class="btn ghost" onclick="copyFullSection('${it.id}','${key}')">העתקה</button>
+    <button type="button" class="btn ghost wa-btn" onclick="shareFullSection('${it.id}','${key}')"><span class="wa-icon" aria-hidden="true">✆</span> וואטסאפ</button>
    </div></article>`}).join('')}</div>`
   :'<div class="empty">לא נמצאו תוצאות.</div>';
 }

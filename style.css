@@ -457,3 +457,5 @@ body.reader-mode .reader{padding-bottom:150px}
 #toTop{bottom:calc(140px + env(safe-area-inset-bottom))!important;z-index:70}
 body.bg-white{--bg:#ffffff;--card:#ffffff}
 body.bg-darkpaper{--bg:#1d1712;--card:#2a211a;--paper:#241c16;--ink:#f2e7d8;--muted:#c9b8a3;--line:#4a3a2c}
+.wa-btn{display:inline-flex;align-items:center;gap:6px}
+.wa-icon{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#25d366;color:#fff;font-size:14px;line-height:1}
