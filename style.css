@@ -55,8 +55,8 @@ body.dark .chip{color:var(--orange2)}.chip:hover{background:var(--orange);color:
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;margin-top:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
 .card-main{display:flex;gap:0;flex:1}
-.cover{flex:0 0 104px;display:block;background:linear-gradient(160deg,#f3e2c7,#e8cfa5);overflow:hidden}
-.cover img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.cover{flex:0 0 104px;align-self:flex-start;aspect-ratio:1/1.414;display:block;background:linear-gradient(160deg,#f3e2c7,#e8cfa5);overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:contain;object-position:top;display:block}
 .card-inner{flex:1;min-width:0;display:flex;flex-direction:column}
 .card-top{padding:12px 16px 0;position:relative}
 .card-top .issue{position:absolute;inset-inline-end:12px;top:12px;background:rgba(232,145,58,.18);color:var(--burgundy2);font-weight:800;border-radius:999px;padding:1px 10px;font-size:13px}
@@ -211,15 +211,15 @@ body.spacious .card-body .sum-part{font-size:15.5px;line-height:1.7}
 .sum-missing{color:var(--muted);font-size:13px!important;opacity:.8}
 
 .shabbat-card{display:flex;gap:20px;background:var(--card);border:1.5px solid var(--orange);border-radius:18px;padding:20px;margin:18px 0;box-shadow:var(--shadow)}
-.shabbat-cover{flex:0 0 190px;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#f3e2c7,#e8cfa5);min-height:260px}
-.shabbat-cover img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.shabbat-cover{flex:0 0 190px;align-self:flex-start;aspect-ratio:1/1.414;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#f3e2c7,#e8cfa5)}
+.shabbat-cover img{width:100%;height:100%;object-fit:contain;object-position:top;display:block}
 .shabbat-body{flex:1;min-width:0}
 .shabbat-body .kicker{color:var(--orange);font-weight:800;font-size:14px;letter-spacing:.5px}
 .shabbat-body h2{font-family:"Frank Ruhl Libre",serif;font-size:clamp(26px,4vw,36px);line-height:1.15;margin:4px 0;color:var(--burgundy2)}
 body.dark .shabbat-body h2{color:var(--orange2)}
 .shabbat-body h3{font-family:"Frank Ruhl Libre",serif;font-size:22px;margin:0 0 10px}
 .shabbat-body .btn{margin-top:14px}
-@media(max-width:640px){.shabbat-card{flex-direction:column;padding:16px;gap:14px}.shabbat-cover{flex:none;height:300px;min-height:0}}
+@media(max-width:640px){.shabbat-card{flex-direction:column;padding:16px;gap:14px}.shabbat-cover{flex:none;width:min(240px,70vw);height:auto;align-self:center}}
 
 .quick-links{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .quick-links::-webkit-scrollbar{display:none}
