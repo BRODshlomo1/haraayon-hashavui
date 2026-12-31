@@ -273,6 +273,7 @@ function refreshSearchBar(focusSel){
 function toggleFilterMenu(){filterPick=filterPick==='menu'?'':'menu';refreshSearchBar()}
 function pickFilterType(k){filterPick=k;refreshSearchBar('.filter-value')}
 function setFilter(k,v){filters[k]=v;filterPick='';shownCount=24;syncUrl();refreshSearchBar()}
+function goTag(t){filters={q:'',year:'',chumash:'',parsha:'',tag:t,holiday:'',sort:SET.sort};filterPick='';shownCount=24;location.hash='#/all?tag='+encodeURIComponent(t)}
 function removeFilter(k){filters[k]='';shownCount=24;syncUrl();refreshSearchBar()}
 function cancelFilterPick(){filterPick='';refreshSearchBar()}
 let suggestItems=[],suggestSel=-1;
@@ -331,7 +332,7 @@ function card(it,i=0,snips=null){
    <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
    <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}${it.gregorianDate?' · '+esc(it.gregorianDate.split('-').reverse().join('.')):''}</div></div>
   <div class="card-body"><h3>${esc(it.shortTitle||it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(x=>`<a class="snip" href="#/issue/${it.id}${hl}">${typeof x==='object'?(x.html||esc(x.text||'')):x}</a>`).join(''):(SET.showSummary?`<div class="card-summary"><div class="sum-title">תקציר</div>${summaryPartsHtml(it)}<div class="ai-note">נוצר באמצעות AI</div></div>`:'')}
-   ${SET.showTags?`<div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}</div>
+   ${SET.showTags?`<div class="tags">${it.tags.slice(0,4).map(t=>`<button type="button" class="tag" onclick="goTag('${esc(t).replace(/'/g,"\\'")}')" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}</div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
    <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF</button>
    <button class="btn ghost" onclick="toggleBooklet('${it.id}')" title="הוספה לחוברת">חוברת</button>
@@ -494,6 +495,7 @@ async function reader(id){
  <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}${cat.gregorianDate?' · '+esc(cat.gregorianDate.split('-').reverse().join('.')):''} · כ־${cat.readingMinutes} דקות קריאה</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
  ${SET.showReaderSummary&&(it.summaryParts||it.summary)?`<div class="summary"><div class="sum-title">תקציר</div>${summaryPartsHtml({...cat,...it})}<div class="ai-note">נוצר באמצעות AI</div></div>`:''}
+ ${cat.tags&&cat.tags.length?`<div class="tags reader-tags">${cat.tags.map(t=>`<button type="button" class="tag" onclick="goTag('${esc(t).replace(/'/g,"\\'")}')" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
  <nav class="float-actions" aria-label="פעולות בעלון">
   <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')">⬇</button>

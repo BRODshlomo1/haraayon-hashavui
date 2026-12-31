@@ -73,7 +73,7 @@ body.dark .card-top .parsha{color:var(--orange2)}
 .snip mark,mark{background:#ffd98a;color:#5b1220;border-radius:3px;padding:0 2px}
 body.dark .snip mark,body.dark mark{background:#8a5a12;color:#fff3d6}
 .tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto}
-.tag{font-size:12.5px;background:rgba(232,145,58,.14);color:var(--burgundy2);border-radius:999px;padding:1px 9px;font-weight:600}
+.tag{font-size:13px;background:rgba(232,145,58,.14);color:var(--burgundy2);border:0;border-radius:999px;padding:6px 12px;font-weight:600;font-family:inherit;cursor:pointer;min-height:34px}.tag:active,.tag:hover{background:rgba(232,145,58,.32)}.reader-tags{justify-content:center;margin:10px 0 2px}
 body.dark .tag{color:var(--orange2)}
 .card-actions{display:flex;gap:7px;padding:0 16px 14px}
 .card-actions .btn{flex:1;justify-content:center;padding:8px;font-size:14.5px;min-height:42px}
