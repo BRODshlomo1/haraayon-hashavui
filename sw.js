@@ -4,7 +4,7 @@
 // לעדכון: שנו את CACHE_VERSION (המטמונים הישנים יימחקו ב-activate).
 'use strict';
 
-const CACHE_VERSION = 'haraayon-v16-2026-12-31';
+const CACHE_VERSION = 'haraayon-v17-2026-12-31';
 const SHELL_CACHE = CACHE_VERSION + '-shell';
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE];
@@ -49,14 +49,17 @@ function isCacheable(response) {
 
 async function putInCache(cacheName, request, response) {
   if (!isCacheable(response)) return;
-  const cache = await caches.open(cacheName);
-  await cache.put(request, response.clone());
+  try {
+    const cache = await caches.open(cacheName);
+    await cache.put(request, response.clone());
+  } catch (_) { /* מכסת מטמון מלאה לא תפיל תשובת רשת תקינה */ }
 }
 
 // רשת קודם, מטמון כגיבוי (לניווט ולקבצי שלד/נתונים שמתעדכנים).
 async function networkFirst(request, cacheName, fallbackUrl) {
   try {
-    const response = await fetch(request);
+    // no-cache: אימות מחדש מול השרת, כדי לא להיתקע על גרסה ישנה ממטמון HTTP
+    const response = await fetch(request, { cache: 'no-cache' });
     await putInCache(cacheName, request, response);
     return response;
   } catch (err) {
@@ -114,7 +117,8 @@ self.addEventListener('activate', (event) => {
     const names = await caches.keys();
     await Promise.all(
       names
-        .filter((name) => !CURRENT_CACHES.includes(name))
+        // רק מטמונים של האתר הזה — לא לגעת במטמוני פרויקטים אחרים באותו origin
+        .filter((name) => name.startsWith('haraayon-') && !CURRENT_CACHES.includes(name))
         .map((name) => caches.delete(name))
     );
     await self.clients.claim();

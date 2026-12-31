@@ -250,3 +250,39 @@ body.bg-white{--bg:#fff}
 body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 
 @media(max-width:640px){#mainNav a.desk-only{display:none}}
+
+/* --- ביקורת 31/12: נגישות, מגע, מובייל, הדפסה --- */
+[hidden]{display:none!important}
+.skip-link{position:absolute;inset-inline-start:12px;top:-60px;z-index:100;background:var(--burgundy);color:#fdf6ec;padding:10px 18px;border-radius:0 0 12px 12px;font-weight:700;transition:top .2s}
+.skip-link:focus{top:0}
+h1[tabindex="-1"]:focus,h2[tabindex="-1"]:focus{outline:none}
+.hero .kicker,.shabbat-body .kicker{color:var(--orange-text,#9c560e)}
+body.dark .hero .kicker,body.dark .shabbat-body .kicker{color:var(--orange2)}
+.ai-note{opacity:1;font-size:11.5px}
+.tag{min-height:40px;padding:8px 14px}
+.recent button{min-height:40px}
+.active-chip button{width:36px;height:36px}
+.tools button,#menuBtn{width:44px;height:44px}
+.topbar nav a{padding:9px 10px;min-height:40px;display:inline-flex;align-items:center}
+.toc-link{background:none;border:0;padding:6px 2px;font-family:inherit;font-size:inherit;color:inherit;cursor:pointer;text-align:start;min-height:36px}
+.toc-link:hover{text-decoration:underline}
+.btn.ghost.on{background:var(--orange);border-color:var(--orange);color:#3a0d16}
+.cover-missing{background:linear-gradient(160deg,#f3e2c7,#e0c491)}
+body.dark.bg-white{--bg:#100c0e}
+.float-actions small{color:var(--ink);opacity:.75;font-size:11px}
+@media(max-width:640px){
+ .float-actions{top:auto;bottom:calc(66px + env(safe-area-inset-bottom));inset-inline:8px;transform:none;flex-direction:row;justify-content:center;border-radius:18px}
+ .float-actions button,.float-actions a{flex:1;min-width:0;min-height:48px}
+ body.reader-mode .reader{padding-bottom:84px}
+ body.reader-mode #toTop{bottom:calc(140px + env(safe-area-inset-bottom))}
+}
+@media print{
+ body{--bg:#fff;--paper:#fff;--card:#fff;--ink:#2e2124;--muted:#5c4a46;--line:#eadfd2}
+ .back-row,.reader-tags,.no-print,.quick-links,.searchbar,.booklet-pick,.mini-actions,.skip-link,.shabbat-card{display:none!important}
+ .box{break-inside:avoid}
+}
+:root{color-scheme:light}body.dark{color-scheme:dark}
+.import-label{position:relative}
+.import-label input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.import-label:focus-within{outline:3px solid var(--orange);outline-offset:2px}
+@media(max-width:640px){select{font-size:16px}}
