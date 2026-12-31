@@ -1,5 +1,13 @@
 const $=s=>document.querySelector(s), app=$('#app');
-let DATA=[], likes={}, comments={}, favs=new Set((()=>{try{return JSON.parse(localStorage.getItem('haraayon-favs')||'[]')}catch(_){return[]}})());
+// אחסון בטוח: במצב פרטי/מכסה מלאה localStorage עלול לזרוק — האתר לא ייפול בגלל זה
+const store={
+ get(k){try{return localStorage.getItem(k)}catch(_){return null}},
+ set(k,v){try{localStorage.setItem(k,v)}catch(_){}},
+ remove(k){try{localStorage.removeItem(k)}catch(_){}},
+ json(k,fallback){try{const v=JSON.parse(store.get(k)||'null');return v??fallback}catch(_){return fallback}},
+ array(k){const v=store.json(k,[]);return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}
+};
+let DATA=[], likes={}, comments={}, favs=new Set(store.array('haraayon-favs'));
 const FULL={}, SEARCH={}; let searchLoaded=false, searchLoading=null, SOURCES=null;
 async function loadIssue(id){
  if(FULL[id])return FULL[id];
@@ -15,18 +23,19 @@ function ensureSearch(){
 }
 const byId=id=>DATA.find(x=>x.id===id);
 const cfg=window.HARAAYON_CONFIG||{}, remote=!!(cfg.supabaseUrl&&cfg.supabaseAnonKey);
-const clientId=localStorage.getItem('haraayon-client')||(()=>{const id=Math.random().toString(36).slice(2);localStorage.setItem('haraayon-client',id);return id})();
+const clientId=store.get('haraayon-client')||(()=>{const id=Math.random().toString(36).slice(2);store.set('haraayon-client',id);return id})();
 const esc=s=>String(s&&typeof s==='object'?(s.html||s.text||s.label||s.heading||''):s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const srcLabel=s=>s.map(x=>x==='email'?'מייל':'דרייב').join(' + ');
-function saveLocal(){localStorage.setItem('haraayon-likes',JSON.stringify(likes));localStorage.setItem('haraayon-comments',JSON.stringify(comments));localStorage.setItem('haraayon-favs',JSON.stringify([...favs]))}
+const issueLabel=it=>it&&it.parsha?('פרשת '+it.parsha):((it&&it.holidays&&it.holidays[0])||'הרעיון השבועי');
+const scrollBehavior=()=>SET.reduceMotion||matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
+function saveLocal(){store.set('haraayon-likes',JSON.stringify(likes));store.set('haraayon-comments',JSON.stringify(comments));store.set('haraayon-favs',JSON.stringify([...favs]))}
 async function sb(path,opts={}){const r=await fetch(cfg.supabaseUrl+'/rest/v1/'+path,{...opts,headers:{apikey:cfg.supabaseAnonKey,Authorization:'Bearer '+cfg.supabaseAnonKey,'Content-Type':'application/json',...(opts.headers||{})}});if(!r.ok)throw new Error(r.status);return r.status===204?null:r.json()}
 async function loadSocial(){
  if(remote){try{
    const L=await sb('likes?select=issue_id,client_id');likes={};L.forEach(x=>{(likes[x.issue_id]=likes[x.issue_id]||[]).push(x.client_id)});
    const C=await sb('comments?select=*&order=created_at.asc');comments={};C.forEach(x=>{(comments[x.issue_id]=comments[x.issue_id]||[]).push(x)});
    return}catch(e){console.warn('social remote failed, local fallback',e)}}
- likes=JSON.parse(localStorage.getItem('haraayon-likes')||'{}');
- comments=JSON.parse(localStorage.getItem('haraayon-comments')||'{}');
+ likes=store.json('haraayon-likes',{}); if(!likes||typeof likes!=='object'||Array.isArray(likes))likes={};
+ comments=store.json('haraayon-comments',{}); if(!comments||typeof comments!=='object'||Array.isArray(comments))comments={};
 }
 const likeCount=id=>(likes[id]||[]).length, liked=id=>(likes[id]||[]).includes(clientId);
 async function toggleLike(id){
@@ -41,20 +50,22 @@ async function toggleLike(id){
 }
 function updateLikeButtons(id){
  document.querySelectorAll(`[data-like="${id}"]`).forEach(b=>{
-  b.classList.toggle('on',liked(id));
+  b.classList.toggle('on',liked(id));b.setAttribute('aria-pressed',liked(id));
   if(b.dataset.likeLabel)b.textContent=`${liked(id)?'♥':'♡'} ${likeCount(id)} לייקים`;
  });
 }
 function toggleFav(id){favs.has(id)?favs.delete(id):favs.add(id);saveLocal();
  document.querySelectorAll(`[data-fav="${id}"]`).forEach(b=>{
-  b.classList.toggle('on',favs.has(id));
+  b.classList.toggle('on',favs.has(id));b.setAttribute('aria-pressed',favs.has(id));
   if(b.dataset.favTitle){b.title=favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים';b.setAttribute('aria-label',b.title)}
   if(b.dataset.favLabel)b.textContent=favs.has(id)?'★ הסר מהמועדפים':'☆ הוסף למועדפים';
  });
  if(location.hash==='#/favorites')render(true);
 }
+const pdfBusy=new Set();
 async function downloadPdf(id){
- const it=byId(id);
+ if(pdfBusy.has(id))return; pdfBusy.add(id);
+ const it=byId(id); toast('מכין PDF…');
  try{
   const r=await fetch('pdfs-b64/'+id+'.txt');
   if(!r.ok)throw new Error(r.status);
@@ -69,12 +80,24 @@ async function downloadPdf(id){
  }catch(e){
   console.warn('pdf download failed',e);
   alert('הורדת ה־PDF נכשלה. בדקו את החיבור ונסו שוב.');
- }
+ }finally{pdfBusy.delete(id)}
 }
 
 // ---- personal settings (saved in browser) ----
 const DEFSET={fs:18,font:'serif',theme:'auto',width:820,lh:1.85,showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
-let SET={...DEFSET,...(()=>{try{return JSON.parse(localStorage.getItem('haraayon-settings')||'{}')}catch(_){return{}}})()};
+function sanitizeSettings(raw){
+ const out={...DEFSET,...(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{})};
+ out.fs=Math.min(28,Math.max(15,+out.fs||DEFSET.fs));
+ out.width=[680,820,980].includes(+out.width)?+out.width:DEFSET.width;
+ out.lh=[1.6,1.85,2.1].includes(+out.lh)?+out.lh:DEFSET.lh;
+ const enums={font:['serif','sans'],theme:['auto','light','dark'],sort:['new','old','likes'],
+  density:['spacious','normal','compact'],accent:['orange','burgundy','gold'],bg:['cream','white']};
+ for(const k in enums)if(!enums[k].includes(out[k]))out[k]=DEFSET[k];
+ if(out.sort==='likes'&&!remote)out.sort='new';
+ for(const k of ['showSummary','showCover','showReaderSummary','showTags','reduceMotion'])out[k]=!!out[k];
+ return out;
+}
+let SET=sanitizeSettings(store.json('haraayon-settings',{}));
 function applySettings(){
  document.documentElement.style.setProperty('--fs',SET.fs+'px');
  document.documentElement.style.setProperty('--reader-w',SET.width+'px');
@@ -82,17 +105,34 @@ function applySettings(){
  document.documentElement.style.setProperty('--read-font',SET.font==='sans'?'Heebo,system-ui,sans-serif':'"Frank Ruhl Libre",serif');
  const dark=SET.theme==='dark'||(SET.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
  document.body.classList.toggle('dark',dark);
+ const themeMeta=document.querySelector('meta[name="theme-color"]');
+ if(themeMeta)themeMeta.setAttribute('content',dark?'#171114':'#5b1220');
  document.body.classList.toggle('compact',SET.density==='compact');
  document.body.classList.toggle('spacious',SET.density==='spacious');
  document.body.classList.toggle('bg-white',SET.bg==='white');
  document.body.classList.toggle('reduce-motion',!!SET.reduceMotion);
  document.documentElement.style.setProperty('--orange',SET.accent==='burgundy'?'#a8324a':SET.accent==='gold'?'#c9962e':'#e8913a');
- localStorage.setItem('haraayon-settings',JSON.stringify(SET));
+ document.documentElement.style.setProperty('--orange-text',SET.accent==='burgundy'?'#a8324a':SET.accent==='gold'?'#8a6414':'#9c560e');
+ store.set('haraayon-settings',JSON.stringify(SET));
 }
-function setSetting(k,v){if(['fs','width','lh'].includes(k))v=+v;SET[k]=v;applySettings();if(k==='sort')filters.sort=v;render();toast('ההגדרה נשמרה')}
+function setSetting(k,v){
+ if(['fs','width','lh'].includes(k))v=+v;
+ SET=sanitizeSettings({...SET,[k]:v});applySettings();
+ if(k==='sort')filters.sort=SET.sort;
+ const fsVal=$('#fsVal');if(fsVal)fsVal.textContent=SET.fs;
+ toast('ההגדרה נשמרה');
+}
 function toast(t){let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');document.body.appendChild(e)}e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2200)}
-async function copyText(t){try{await navigator.clipboard.writeText(t);toast('הועתק')}catch(_){toast('ההעתקה נכשלה')}}
-function resetSettings(){SET={...DEFSET};filters.sort=SET.sort;applySettings();render()}
+async function copyText(t){
+ try{
+  if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(t);
+  else{const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+   document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
+  toast('הועתק');
+ }catch(_){toast('ההעתקה נכשלה')}
+}
+function resetSettings(){SET={...DEFSET};filters.sort=SET.sort;applySettings();render();
+ const b=$('#resetSettingsBtn');if(b)b.focus();toast('ההגדרות אופסו')}
 function exportSettings(){
  const blob=new Blob([JSON.stringify({settings:SET,favs:[...favs],booklet:[...booklet]},null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -100,32 +140,36 @@ function exportSettings(){
 }
 async function importSettings(input){
  try{
+  if(!input.files||!input.files[0])return;
   const d=JSON.parse(await input.files[0].text());
-  if(d.settings)SET={...DEFSET,...d.settings};
-  if(Array.isArray(d.favs))favs=new Set(d.favs);
-  if(Array.isArray(d.booklet))booklet=new Set(d.booklet);
-  localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));
+  if(!d||typeof d!=='object')throw new Error('bad file');
+  if(d.settings)SET=sanitizeSettings(d.settings);
+  if(Array.isArray(d.favs))favs=new Set(d.favs.filter(x=>typeof x==='string'));
+  if(Array.isArray(d.booklet))booklet=new Set(d.booklet.filter(x=>typeof x==='string'));
+  store.set('haraayon-booklet',JSON.stringify([...booklet]));
   saveLocal();applySettings();render();alert('הייבוא הושלם');
- }catch(e){alert('קובץ לא תקין')}
+ }catch(e){alert('קובץ לא תקין')}finally{input.value=''}
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(SET.theme==='auto')applySettings()});
 // ---- cover thumbnails (lazy, base64 text files) ----
 const coverCache={};
-const coverObs=('IntersectionObserver' in window)?new IntersectionObserver(es=>{es.forEach(async e=>{
- if(!e.isIntersecting)return;const el=e.target;coverObs.unobserve(el);
- const id=el.dataset.cover;if(!id)return;
- try{
+const coverObs=('IntersectionObserver' in window)?new IntersectionObserver(es=>{es.forEach(e=>{
+ if(!e.isIntersecting)return;coverObs.unobserve(e.target);loadCover(e.target);
+})},{rootMargin:'300px'}):null;
+function loadCover(el){
+ const id=el.dataset.cover;if(!id||el.dataset.coverLoaded)return;el.dataset.coverLoaded='1';
+ (async()=>{try{
   if(!coverCache[id]){const r=await fetch('covers-b64/'+id+'.txt');if(!r.ok)throw 0;
    const bin=atob((await r.text()).trim()),bytes=new Uint8Array(bin.length);
    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
    coverCache[id]=URL.createObjectURL(new Blob([bytes],{type:'image/webp'}));}
-  el.innerHTML=`<img src="${coverCache[id]}" alt="חזית העלון" loading="lazy">`;
- }catch(_){el.remove()}
-})},{rootMargin:'300px'}):null;
-function observeCovers(){document.querySelectorAll('[data-cover]').forEach(el=>coverObs?coverObs.observe(el):el.remove())}
+  el.innerHTML=`<img src="${coverCache[id]}" alt="" loading="lazy">`;
+ }catch(_){el.classList.add('cover-missing')}})();
+}
+function observeCovers(){document.querySelectorAll('[data-cover]').forEach(el=>coverObs?coverObs.observe(el):loadCover(el))}
 // ---- search: normalization, prefixes, ranking, snippets ----
 const FIN={'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'};
-const norm=s=>(s||'').replace(/[\u0591-\u05C7]/g,'').replace(/[״”„]/g,'"').replace(/[׳’‘`]/g,"'")
+const norm=s=>String(s??'').replace(/[\u0591-\u05C7]/g,'').replace(/[״”„]/g,'"').replace(/[׳’‘`]/g,"'")
  .replace(/[ךםןףץ]/g,c=>FIN[c]).replace(/["']/g,'').replace(/\s+/g,' ').toLowerCase();
 const PREFIXES=['וה','וב','ול','ומ','וש','ה','ו','ב','ל','מ','ש','כ'];
 function tokenVariants(t){const v=new Set([t]);
@@ -133,7 +177,7 @@ function tokenVariants(t){const v=new Set([t]);
  return [...v]}
 function parseQuery(q){
  q=q.trim();const phrases=[];q=q.replace(/"([^"]+)"/g,(_,p)=>{phrases.push(norm(p));return ' '});
- return {phrases,tokens:q.split(/\s+/).filter(Boolean).map(norm)};
+ return {phrases:phrases.filter(Boolean),tokens:q.split(/\s+/).filter(Boolean).map(norm).filter(Boolean)};
 }
 function countOcc(hay,needle){let n=0,i=0;while((i=hay.indexOf(needle,i))>=0){n++;i+=needle.length}return n}
 const HEB=/[א-ת]/;
@@ -155,7 +199,7 @@ const wordIn=(hay,v)=>wordPos(hay,v)>=0;
 function scoreIssue(it,parsed){
  const title=norm(it.title),sub=norm(it.subtitle),sum=norm(it.summary),
   heads=norm((it.headings||[]).join(' ')),
-  meta=norm([it.parsha,it.chumash,it.year,it.hebrewDate,it.gregorianDate,'גיליון '+it.issue,...it.tags,...it.holidays].join(' ')),
+  meta=norm([it.parsha,it.chumash,it.year,it.hebrewDate,it.gregorianDate,'גיליון '+it.issue,...(it.tags||[]),...(it.holidays||[])].join(' ')),
   body=SEARCH[it.id]?SEARCH[it.id].n:'';
  let score=0;
  if(it.parsha&&parsed.phrases.includes(norm(it.parsha)))score+=100;
@@ -179,15 +223,13 @@ function scoreIssue(it,parsed){
  return score;
 }
 function highlight(text,parsed){
- let out=esc(text);
  const terms=[...parsed.phrases,...parsed.tokens.flatMap(tokenVariants)]
   .filter(t=>t.length>=2).sort((a,b)=>b.length-a.length);
- for(const t of terms){
-  const pat=[...t].map(ch=>({'כ':'[כך]','מ':'[מם]','נ':'[נן]','פ':'[פף]','צ':'[צץ]'}[ch]||
-   ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))).join('["\'״׳]?');
-  out=out.replace(new RegExp('('+pat+')','g'),'<mark>$1</mark>');
- }
- return out;
+ if(!terms.length)return esc(text);
+ const pat=t=>[...t].map(ch=>({'כ':'[כך]','מ':'[מם]','נ':'[נן]','פ':'[פף]','צ':'[צץ]'}[ch]||
+   ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))).join('[\\u0591-\\u05C7"\'״׳]*');
+ const re=new RegExp('('+terms.map(pat).join('|')+')','g');
+ return String(text??'').split(re).map((part,i)=>i%2?'<mark>'+esc(part)+'</mark>':esc(part)).join('');
 }
 function normWithMap(text){
  // normalized text plus map from normalized index to original index
@@ -218,27 +260,31 @@ function searchSnippets(it,parsed){
  return snips;
 }
 let searchTimer=null;
-function recentSearches(){try{return JSON.parse(localStorage.getItem('haraayon-recent')||'[]')}catch(_){return[]}}
+function recentSearches(){const r=store.json('haraayon-recent',[]);return Array.isArray(r)?r.filter(x=>typeof x==='string'):[]}
 function saveRecent(q){q=q.trim();if(q.length<2)return;
  const r=[q,...recentSearches().filter(x=>x!==q)].slice(0,6);
- localStorage.setItem('haraayon-recent',JSON.stringify(r));}
+ store.set('haraayon-recent',JSON.stringify(r));}
 function syncUrl(){
  const h=location.hash||'#/';
- if(!h.startsWith('#/all')&&h!=='#/'&&h!=='')return;
+ if(!h.startsWith('#/all'))return;
  const params=new URLSearchParams();
  if(filters.q)params.set('q',filters.q);
  for(const k of ['year','chumash','parsha','holiday','tag'])if(filters[k])params.set(k,filters[k]);
  if(filters.sort&&filters.sort!==SET.sort)params.set('sort',filters.sort);
- const base=h.startsWith('#/all')?'#/all':'#/';
+ const base='#/all';
  const qs=params.toString();
  history.replaceState(null,'',base+(qs?'?'+qs:''));
 }
 function readUrlState(){
  const h=location.hash||'';
- const i=h.indexOf('?'); if(i<0)return;
- const params=new URLSearchParams(h.slice(i+1));
- for(const k of ['q','year','chumash','parsha','holiday','tag','sort'])
-  if(params.get(k))filters[k]=params.get(k);
+ if(!h.startsWith('#/all'))return;
+ const i=h.indexOf('?');
+ const params=new URLSearchParams(i<0?'':h.slice(i+1));
+ const next={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};
+ for(const k of ['q','year','chumash','parsha','holiday','tag'])next[k]=params.get(k)||'';
+ const sort=params.get('sort');
+ if(['new','old','likes'].includes(sort)&&!(sort==='likes'&&!remote))next.sort=sort;
+ if(JSON.stringify(next)!==JSON.stringify(filters)){filters=next;shownCount=24;filterPick=''}
 }
 function onSearch(v){filters.q=v;shownCount=24;syncUrl();clearTimeout(searchTimer);
  searchTimer=setTimeout(()=>{saveRecent(v);renderList()},350)}
@@ -247,10 +293,11 @@ function onSearch(v){filters.q=v;shownCount=24;syncUrl();clearTimeout(searchTime
 let filterPick=''; // '' closed · 'menu' choosing a type · otherwise the type being added
 const FILTER_TYPES=[['year','שנה'],['chumash','חומש'],['parsha','פרשה'],['holiday','מועד'],['tag','נושא']];
 const PARSHA_ORDER=['בראשית','נח','לך לך','וירא','חיי שרה','תולדות','ויצא','וישלח','וישב','מקץ','ויגש','ויחי','שמות','וארא','בא','בשלח','יתרו','משפטים','תרומה','תצווה','כי תשא','תשא','ויקהל','פקודי','ויקרא','צו','שמיני','תזריע','מצורע','אחרי קדושים','אחרי מות','קדושים','אמור','בהר','בחוקותי','במדבר','נשא','בהעלותך','שלח','קורח','קרח','חוקת','בלק','פנחס','מטות מסעי','מטות','מסעי','דברים','ואתחנן','עקב','ראה','שופטים','כי תצא','תצא','כי תבוא','תבוא','ניצבים וילך','נצבים וילך','ניצבים','וילך','האזינו','וזאת הברכה'];
-const YEAR_ORDER=['תשפ"ז','תשפ"ו','תשפ"ה','תשפ"ד','תשפ"ג'];
+function yearVal(y){const v={'א':1,'ב':2,'ג':3,'ד':4,'ה':5,'ו':6,'ז':7,'ח':8,'ט':9,'י':10,'כ':20,'ך':20,'ל':30,'מ':40,'ם':40,'נ':50,'ן':50,'ס':60,'ע':70,'פ':80,'ף':80,'צ':90,'ץ':90,'ק':100,'ר':200,'ש':300,'ת':400};
+ return [...String(y||'')].reduce((a,c)=>a+(v[c]||0),0)}
 function filterCount(k,v){
  return DATA.filter(it=>k==='year'?it.year===v:k==='chumash'?it.chumash===v:
-  k==='parsha'?it.parsha===v:k==='holiday'?it.holidays.includes(v):it.tags.includes(v)).length;
+  k==='parsha'?it.parsha===v:k==='holiday'?(it.holidays||[]).includes(v):(it.tags||[]).includes(v)).length;
 }
 function filterVals(k){
  let vals;
@@ -258,9 +305,7 @@ function filterVals(k){
  else if(k==='parsha')vals=uniq('parsha').sort((a,b)=>{
    const ia=PARSHA_ORDER.indexOf(a),ib=PARSHA_ORDER.indexOf(b);
    return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b,'he')});
- else if(k==='year')vals=uniq('year').sort((a,b)=>{
-   const ia=YEAR_ORDER.indexOf(a),ib=YEAR_ORDER.indexOf(b);
-   return (ia<0?99:ia)-(ib<0?99:ib)});
+ else if(k==='year')vals=uniq('year').sort((a,b)=>yearVal(b)-yearVal(a));
  else vals=uniq({holiday:'holidays',tag:'tags'}[k]).sort((a,b)=>filterCount(k,b)-filterCount(k,a));
  return vals;
 }
@@ -273,7 +318,9 @@ function refreshSearchBar(focusSel){
 function toggleFilterMenu(){filterPick=filterPick==='menu'?'':'menu';refreshSearchBar()}
 function pickFilterType(k){filterPick=k;refreshSearchBar('.filter-value')}
 function setFilter(k,v){filters[k]=v;filterPick='';shownCount=24;syncUrl();refreshSearchBar()}
-function goTag(t){filters={q:'',year:'',chumash:'',parsha:'',tag:t,holiday:'',sort:SET.sort};filterPick='';shownCount=24;location.hash='#/all?tag='+encodeURIComponent(t)}
+function goTag(t){filters={q:'',year:'',chumash:'',parsha:'',tag:t,holiday:'',sort:SET.sort};filterPick='';shownCount=24;
+ const target='#/all?tag='+encodeURIComponent(t);
+ if(location.hash===target)render();else location.hash=target}
 function removeFilter(k){filters[k]='';shownCount=24;syncUrl();refreshSearchBar()}
 function cancelFilterPick(){filterPick='';refreshSearchBar()}
 let suggestItems=[],suggestSel=-1;
@@ -282,7 +329,7 @@ function suggestionsFor(q){
  const out=[],seen=new Set();
  const add=(label,kind)=>{const k=label+'|'+kind;if(!seen.has(k)&&norm(label).includes(q)){seen.add(k);out.push({label,kind})}};
  DATA.forEach(it=>{if(it.parsha)add('פרשת '+it.parsha,'פרשה');add(it.title,'כותרת');
-  it.tags.forEach(t=>add(t,'נושא'));
+  (it.tags||[]).forEach(t=>add(t,'נושא'));
   (it.headings||[]).forEach(h=>add(h,'כותרת ביניים'));
   if(it.storyCard&&it.storyCard.heading)add(it.storyCard.heading,'סיפור');
  });
@@ -292,13 +339,15 @@ function showSuggest(input){
  const box=$('#suggest');if(!box)return;
  suggestItems=suggestionsFor(input.value);suggestSel=-1;
  if(!suggestItems.length){box.hidden=true;return}
- box.innerHTML=suggestItems.map((x,i)=>`<button type="button" data-i="${i}" onmousedown="pickSuggest(${i})"><span class="kind">${esc(x.kind)}</span>${esc(x.label)}</button>`).join('');
+ box.innerHTML=suggestItems.map((x,i)=>`<button type="button" role="option" id="suggest-${i}" aria-selected="false" data-i="${i}" onmousedown="pickSuggest(${i})" onclick="pickSuggest(${i})"><span class="kind">${esc(x.kind)}</span>${esc(x.label)}</button>`).join('');
  box.hidden=false;
+ input.setAttribute('aria-expanded','true');
 }
-function hideSuggest(){const b=$('#suggest');if(b)b.hidden=true}
+function hideSuggest(){const b=$('#suggest');if(b)b.hidden=true;
+ const input=$('#searchInput');if(input){input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')}}
 function pickSuggest(i){
  const x=suggestItems[i];if(!x)return;
- filters.q=x.label.replace(/^פרשת /,'');shownCount=24;hideSuggest();renderList();
+ filters.q=x.label.replace(/^פרשת /,'');shownCount=24;hideSuggest();syncUrl();saveRecent(filters.q);refreshSearchBar('#searchInput');
  const input=$('#searchInput');if(input)input.value=filters.q;
 }
 function suggestKey(e,input){
@@ -307,7 +356,8 @@ function suggestKey(e,input){
  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
   e.preventDefault();
   suggestSel=(suggestSel+(e.key==='ArrowDown'?1:-1)+suggestItems.length)%suggestItems.length;
-  box.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('sel',i===suggestSel));
+  box.querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('sel',i===suggestSel);b.setAttribute('aria-selected',i===suggestSel)});
+  input.setAttribute('aria-activedescendant','suggest-'+suggestSel);
  }else if(e.key==='Enter'&&suggestSel>=0){e.preventDefault();pickSuggest(suggestSel)}
  else if(e.key==='Escape')hideSuggest();
 }
@@ -315,49 +365,56 @@ function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday
 
 function summaryPartsHtml(it){
  const p=it.summaryParts||{};
- const rows=[['הרעיון',p.article||it.summary||''],['פתגם המלך',p.pitgam||''],['הסיפור',p.story||'']];
- return rows.map(([label,v])=>v&&String(v).trim()
+ const rows=[['הרעיון',p.article||it.summary||'','תקציר'],['פתגם המלך',p.pitgam||'','פתגם'],['הסיפור',p.story||'','סיפור']];
+ return rows.map(([label,v,missing])=>v&&String(v).trim()
   ?`<p class="sum-part"><b class="sum-head">${label}</b> ${esc(v)}</p>`
-  :`<p class="sum-part sum-missing"><b class="sum-head">${label}</b> אין ${label==='הסיפור'?'סיפור':'פתגם'} בגיליון זה</p>`).join('');
+  :`<p class="sum-part sum-missing"><b class="sum-head">${label}</b> אין ${missing} בגיליון זה</p>`).join('');
 }
 function card(it,i=0,snips=null){
  if(Array.isArray(snips))snips=snips.filter(x=>x&&(typeof x==='string'?x.trim():(x.html||(x.text||'').trim())));
- const snippet=it.summary||it.subtitle||'';
  const hl=filters.q.trim()?('?hl='+encodeURIComponent(filters.q.trim())):'';
  return `<article class="card">
   <div class="card-main">
   ${SET.showCover&&it.cover?`<a class="cover" data-cover="${it.id}" href="#/issue/${it.id}" aria-label="חזית גיליון ${it.issue}"></a>`:''}
   <div class="card-inner">
   <div class="card-top"><span class="issue">גיליון ${it.issue??''}</span>
-   <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
-   <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}${it.gregorianDate?' · '+esc(it.gregorianDate.split('-').reverse().join('.')):''}</div></div>
+   <div class="parsha">${esc(issueLabel(it))}</div>
+   <div class="heb">${[it.hebrewDate,it.year,it.gregorianDate?it.gregorianDate.split('-').reverse().join('.'):''].filter(Boolean).map(esc).join(' · ')}</div></div>
   <div class="card-body"><h3>${esc(it.shortTitle||it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(x=>`<a class="snip" href="#/issue/${it.id}${hl}">${typeof x==='object'?(x.html||esc(x.text||'')):x}</a>`).join(''):(SET.showSummary?`<div class="card-summary"><div class="sum-title">תקציר</div>${summaryPartsHtml(it)}<div class="ai-note">נוצר באמצעות AI</div></div>`:'')}
-   ${SET.showTags?`<div class="tags">${it.tags.slice(0,4).map(t=>`<button type="button" class="tag" onclick="goTag('${esc(t).replace(/'/g,"\\'")}')" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}</div>
+   ${SET.showTags&&(it.tags||[]).length?`<div class="tags">${it.tags.slice(0,4).map(t=>`<button type="button" class="tag" data-tag="${esc(t)}" onclick="goTag(this.dataset.tag)" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}</div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
    <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF</button>
-   <button class="btn ghost" onclick="toggleBooklet('${it.id}')" title="הוספה לחוברת">חוברת</button>
-   <button class="iconbtn ${favs.has(it.id)?'on':''}" data-fav="${it.id}" title="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${it.id}')">★</button>
-   ${remote?`<button class="iconbtn ${liked(it.id)?'on':''}" data-like="${it.id}" title="לייק" onclick="toggleLike('${it.id}')">♥</button>`:''}</div>
+   <button class="btn ghost ${booklet.has(it.id)?'on':''}" data-booklet="${it.id}" aria-pressed="${booklet.has(it.id)}" onclick="toggleBooklet('${it.id}')" title="${booklet.has(it.id)?'הסרה מהחוברת':'הוספה לחוברת'}">${booklet.has(it.id)?'✓ בחוברת':'חוברת'}</button>
+   <button class="iconbtn ${favs.has(it.id)?'on':''}" data-fav="${it.id}" data-fav-title="1" aria-pressed="${favs.has(it.id)}" title="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${it.id}')">★</button>
+   ${remote?`<button class="iconbtn ${liked(it.id)?'on':''}" data-like="${it.id}" aria-pressed="${liked(it.id)}" title="לייק" aria-label="לייק" onclick="toggleLike('${it.id}')">♥</button>`:''}</div>
   </div></div></article>`;
 }
-let booklet=new Set(JSON.parse(localStorage.getItem('haraayon-booklet')||'[]'));
+let booklet=new Set(store.array('haraayon-booklet'));
+function saveBooklet(){store.set('haraayon-booklet',JSON.stringify([...booklet]))}
 function toggleBooklet(id){booklet.has(id)?booklet.delete(id):booklet.add(id);
- localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));
- alert(booklet.has(id)?'נוסף לחוברת ('+booklet.size+')':'הוסר מהחוברת ('+booklet.size+')');}
+ saveBooklet();
+ document.querySelectorAll(`[data-booklet="${id}"]`).forEach(b=>{
+  b.classList.toggle('on',booklet.has(id));b.setAttribute('aria-pressed',booklet.has(id));
+  b.textContent=booklet.has(id)?'✓ בחוברת':'חוברת';
+  b.title=booklet.has(id)?'הסרה מהחוברת':'הוספה לחוברת';});
+ toast(booklet.has(id)?'נוסף לחוברת ('+booklet.size+')':'הוסר מהחוברת ('+booklet.size+')');}
 const uniq=k=>[...new Set(DATA.flatMap(x=>Array.isArray(x[k])?x[k]:[x[k]]).filter(Boolean))];
 let filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};
+let lastParsed=null;
 function filtered(){
  let r=DATA.filter(it=>{
   if(filters.year&&it.year!==filters.year)return false;
   if(filters.chumash&&it.chumash!==filters.chumash)return false;
   if(filters.parsha&&it.parsha!==filters.parsha)return false;
-  if(filters.tag&&!it.tags.includes(filters.tag))return false;
-  if(filters.holiday&&!it.holidays.includes(filters.holiday))return false;
+  if(filters.tag&&!(it.tags||[]).includes(filters.tag))return false;
+  if(filters.holiday&&!(it.holidays||[]).includes(filters.holiday))return false;
   return true});
  const q=filters.q.trim();
+ lastParsed=null;
  if(q){
-  if(/^\d+$/.test(q))return r.filter(it=>String(it.issue)===q);
+  if(/^\d+$/.test(q))return r.filter(it=>it.issue===+q);
   const parsed=parseQuery(q);
+  if(!parsed.phrases.length&&!parsed.tokens.length)return [];
   // multi-word query: if the exact phrase exists anywhere, search the phrase
   // (so לך לך finds the parsha, not every לך in the archive)
   if(!parsed.phrases.length&&parsed.tokens.length>=2){
@@ -365,6 +422,7 @@ function filtered(){
    const phraseParsed={phrases:[phrase],tokens:[]};
    if(r.some(it=>scoreIssue(it,phraseParsed)>=0))parsed.phrases=[phrase],parsed.tokens=[];
   }
+  lastParsed=parsed;
   r=r.map(it=>({it,score:scoreIssue(it,parsed)})).filter(x=>x.score>=0)
      .sort((a,b)=>b.score-a.score||b.it.issue-a.it.issue).map(x=>x.it);
   return r;
@@ -378,22 +436,22 @@ function searchBarInner(){
  const available=FILTER_TYPES.filter(([k])=>!filters[k]);
  const pickLabel=(FILTER_TYPES.find(([k])=>k===filterPick)||[])[1];
  return `
-  <div class="search-wrap"><input type="search" id="searchInput" autocomplete="off" placeholder="חיפוש: מילה, \"ביטוי מדויק\", או מספר גיליון…" value="${esc(filters.q)}"
+  <div class="search-wrap"><input type="search" id="searchInput" autocomplete="off" aria-label="חיפוש בארכיון" role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list" placeholder="חיפוש: מילה, \"ביטוי מדויק\", או מספר גיליון…" value="${esc(filters.q)}"
    oninput="onSearch(this.value);showSuggest(this)" onfocus="showSuggest(this)" onblur="setTimeout(hideSuggest,180)"
-   onkeydown="suggestKey(event,this)"><div class="suggest" id="suggest" hidden></div></div>
-  ${available.length?`<button type="button" class="btn ghost addfilter" aria-expanded="${filterPick==='menu'}" onclick="toggleFilterMenu()">＋ הוספת מסנן</button>`:''}
-  <select aria-label="מיון" onchange="filters.sort=this.value;shownCount=24;renderList()">
+   onkeydown="suggestKey(event,this)"><div class="suggest" id="suggest" role="listbox" aria-label="הצעות חיפוש" hidden></div></div>
+  ${available.length?`<button type="button" class="btn ghost addfilter" aria-expanded="${filterPick!==''}" onclick="toggleFilterMenu()">＋ הוספת מסנן</button>`:''}
+  <select aria-label="מיון" onchange="filters.sort=this.value;shownCount=24;syncUrl();renderList()">
    <option value="new" ${filters.sort==='new'?'selected':''}>מהחדש לישן</option>
    <option value="old" ${filters.sort==='old'?'selected':''}>מהישן לחדש</option>
    ${remote?`<option value="likes" ${filters.sort==='likes'?'selected':''}>הכי אהובים</option>`:''}</select>
-  ${filtersActive()?`<button class="btn ghost clearbtn" onclick="clearSearch()">ניקוי חיפוש</button>`:''}
+  <button class="btn ghost clearbtn" id="clearSearchBtn" onclick="clearSearch()" ${filtersActive()?'':'hidden'}>ניקוי חיפוש</button>
   ${filterPick==='menu'?`<div class="filter-menu" role="group" aria-label="בחירת סוג מסנן">${available.map(([k,label])=>`<button type="button" class="chip" onclick="pickFilterType('${k}')">${label}</button>`).join('')}</div>`:''}
   ${pickLabel?`<div class="filter-pick"><label for="filterValue">${pickLabel}:</label>
    <select id="filterValue" class="filter-value" onchange="if(this.value)setFilter('${filterPick}',this.value)">
     <option value="">בחירת ${pickLabel}…</option>
     ${filterVals(filterPick).map(v=>`<option value="${esc(v)}">${esc(v)} (${filterCount(filterPick,v)})</option>`).join('')}</select>
    <button type="button" class="btn ghost" onclick="cancelFilterPick()">ביטול</button></div>`:''}
-  ${!filters.q&&recentSearches().length?`<div class="recent">חיפושים אחרונים: ${recentSearches().map(q=>`<button type="button" onclick="filters.q=this.textContent;syncUrl();render()">${esc(q)}</button>`).join('')}</div>`:''}
+  ${recentSearches().length?`<div class="recent" id="recentSearches" ${filters.q?'hidden':''}>חיפושים אחרונים: ${recentSearches().map(q=>`<button type="button" data-q="${esc(q)}" onclick="filters.q=this.dataset.q;shownCount=24;syncUrl();refreshSearchBar('#searchInput')">${esc(q)}</button>`).join('')}</div>`:''}
   ${active.length?`<div class="active-filters">${active.map(([k,label])=>`<span class="active-chip">${label}: ${esc(filters[k])}<button type="button" aria-label="הסרת מסנן ${label}" onclick="removeFilter('${k}')">✕</button></span>`).join('')}</div>`:''}`;
 }
 function searchBar(){return `<div class="searchbar" id="searchbar">${searchBarInner()}</div>`}
@@ -401,6 +459,8 @@ let shownCount=24;
 const filtersActive=()=>!!(filters.q.trim()||filters.year||filters.chumash||filters.parsha||filters.tag||filters.holiday);
 function renderList(){
  const el=$('#list');if(!el)return;
+ const clearBtn=$('#clearSearchBtn');if(clearBtn)clearBtn.hidden=!filtersActive();
+ const recent=$('#recentSearches');if(recent)recent.hidden=!!filters.q;
  if(filters.q.trim()&&!/^\d+$/.test(filters.q.trim())&&!searchLoaded){
   el.innerHTML='<div class="loading">מחפש בכל העלונים…</div>';
   ensureSearch().then(renderList).catch(()=>{el.innerHTML='<div class="empty">החיפוש נכשל, נסו שוב.</div>'});
@@ -411,9 +471,9 @@ function renderList(){
  if(isHome&&!filtersActive()){el.innerHTML='';if(latest)latest.style.display='';observeCovers();return}
  if(latest)latest.style.display='none';
  const r=filtered();
- const q=filters.q.trim(),parsed=(q&&!/^\d+$/.test(q))?parseQuery(q):null;
+ const q=filters.q.trim(),parsed=lastParsed;
  const page=isHome?r:r.slice(0,shownCount);
- el.innerHTML=r.length?`<p class="sub">${q?`נמצאו ${r.length} עלונים עבור „${esc(q)}”`:`נמצאו ${r.length} עלונים`}</p><div class="grid">${page.map((it,i)=>card(it,i,parsed?searchSnippets(it,parsed):null)).join('')}</div>${page.length<r.length?`<div style="text-align:center;margin-top:22px"><button class="btn" onclick="shownCount+=24;renderList()">הצגת עוד עלונים (${r.length-page.length} נוספים)</button></div>`:''}`
+ el.innerHTML=r.length?`<p class="sub" role="status">${q?`נמצאו ${r.length} עלונים עבור „${esc(q)}”`:`נמצאו ${r.length} עלונים`}</p><div class="grid">${page.map((it,i)=>card(it,i,parsed?searchSnippets(it,parsed):null)).join('')}</div>${page.length<r.length?`<div style="text-align:center;margin-top:22px"><button class="btn" onclick="shownCount+=24;renderList()">הצגת עוד עלונים (${r.length-page.length} נוספים)</button></div>`:''}`
   :`<div class="empty">לא נמצאו עלונים לפי החיפוש הזה.<br><button class="btn" onclick="clearSearch()">ניקוי החיפוש</button></div>`;
  observeCovers();
 }
@@ -429,11 +489,12 @@ function nextShabbat(){
  let heb=''; try{const parts=new Intl.DateTimeFormat('he-u-ca-hebrew',{day:'numeric',month:'long'}).formatToParts(d);
   const day=+parts.find(x=>x.type==='day').value,month=parts.find(x=>x.type==='month').value;
   heb=hebrewNumeral(day)+' '+month}catch(_){}
- const iso=d.toISOString().slice(0,10);
+ const iso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
  const match=DATA.find(x=>x.gregorianDate===iso);
  return {date:d,heb,iso,match};
 }
 function home(){
+ if(!DATA.length){app.innerHTML='<div class="empty">אין עלונים בארכיון עדיין.</div>';return}
  const latest=DATA[DATA.length-1], years=uniq('year'), ns=nextShabbat();
  const shabbatIssue=ns.match||latest;
  app.innerHTML=`
@@ -443,13 +504,13 @@ function home(){
   <button class="btn ghost" onclick="randomIssue()">עלון אקראי</button>
   <a class="btn ghost" href="#/all">לחיפוש בארכיון</a></section>
  <nav class="quick-links" aria-label="מדורים">
-  <a href="#/all">⌕ חיפוש</a><a href="#/stories">✦ סיפורים</a><a href="#/pitgamim">♛ פתגמי המלך</a><a href="#/sources">❦ מקורות</a><a href="#/timeline">◷ ציר זמן</a><a href="#/booklet">▤ חוברת</a><a href="#/about">ⓘ אודות</a>
+  <a href="#/all"><span aria-hidden="true">⌕</span> חיפוש</a><a href="#/stories"><span aria-hidden="true">✦</span> סיפורים</a><a href="#/pitgamim"><span aria-hidden="true">♛</span> פתגמי המלך</a><a href="#/sources"><span aria-hidden="true">❦</span> מקורות</a><a href="#/timeline"><span aria-hidden="true">◷</span> ציר זמן</a><a href="#/booklet"><span aria-hidden="true">▤</span> חוברת</a><a href="#/about"><span aria-hidden="true">ⓘ</span> אודות</a>
  </nav>
  <section class="shabbat-card">
   ${shabbatIssue.cover?`<a class="shabbat-cover" data-cover="${shabbatIssue.id}" href="#/issue/${shabbatIssue.id}" aria-label="חזית העלון לשבת הקרובה"></a>`:''}
   <div class="shabbat-body">
-   <div class="kicker">העלון לשבת הקרובה</div>
-   <h2>${esc(shabbatIssue.parsha?('פרשת '+shabbatIssue.parsha):(shabbatIssue.holidays[0]||''))} · ${esc(shabbatIssue.hebrewDate||ns.heb)} ${esc(shabbatIssue.year||'')}</h2>
+   <div class="kicker">${ns.match?'העלון לשבת הקרובה':'העלון האחרון בארכיון'}</div>
+   <h2>${esc(issueLabel(shabbatIssue))} · ${esc(shabbatIssue.hebrewDate||ns.heb)} ${esc(shabbatIssue.year||'')}</h2>
    <h3>${esc(shabbatIssue.title||'')}</h3>
    <div class="card-summary"><div class="sum-title">תקציר</div>${summaryPartsHtml(shabbatIssue)}<div class="ai-note">נוצר באמצעות AI</div></div>
    <a class="btn burg" href="#/issue/${shabbatIssue.id}">לקריאת העלון</a>
@@ -469,11 +530,15 @@ function all(){app.innerHTML=`<h2 class="section">חיפוש</h2><p class="sub">
 function paras(ps){return ps.map(p=>`<p>${esc(p)}</p>`).join('')}
 async function reader(id){
  const idx=DATA.findIndex(x=>x.id===id),cat=DATA[idx];
- if(!cat){app.innerHTML='<div class="empty">העלון לא נמצא</div>';return}
+ if(!cat){app.innerHTML='<div class="empty">העלון לא נמצא.<br><a class="btn burg" href="#/all">לחיפוש בארכיון</a></div>';return}
  app.innerHTML='<div class="loading">טוען עלון…</div>';
- let it; try{it=await loadIssue(id)}catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את העלון.</div>';return}
+ let it; try{it=await loadIssue(id)}catch(e){
+  if(location.hash.slice(8).split('?')[0]===id)
+   app.innerHTML='<div class="empty">לא הצלחנו לטעון את העלון.<br><button class="btn burg" onclick="render()">ניסיון חוזר</button></div>';
+  return}
  if(location.hash.slice(8).split('?')[0]!==id)return;
  const prev=DATA[idx-1],next=DATA[idx+1];
+ it.article=it.article||[];it.pitgam=it.pitgam||[];it.story=it.story||[];it.dedications=it.dedications||[];
  const heads=[...it.article,...it.pitgam,...it.story].map(x=>x.heading).filter(Boolean);
  let hid=0;
  const secHtml=(secs,boxTitle,anchor)=>secs.map((sec,si)=>{
@@ -483,31 +548,32 @@ async function reader(id){
  }).join('');
  const sameParsha=cat.parsha?DATA.filter(x=>x.parsha===cat.parsha&&x.id!==id):[];
  const related=DATA.filter(x=>x.id!==id&&x.parsha!==cat.parsha)
-  .map(x=>({x,n:x.tags.filter(t=>cat.tags.includes(t)).length}))
+  .map(x=>({x,n:(x.tags||[]).filter(t=>(cat.tags||[]).includes(t)).length}))
   .filter(r=>r.n>=2).sort((a,b)=>b.n-a.n).slice(0,4).map(r=>r.x);
- const resumeAt=+localStorage.getItem('haraayon-pos-'+id)||0;
+ const resumeAt=+store.get('haraayon-pos-'+id)||0;
+ const urlParams=new URLSearchParams((location.hash.split('?')[1]||''));
  const reportUrl='https://github.com/BRODshlomo1/haraayon-hashavui/issues/new?title='+
   encodeURIComponent('טעות בגיליון '+cat.issue)+'&body='+
   encodeURIComponent('גיליון '+cat.issue+' ('+(cat.parsha||'')+'):\n\n');
  app.innerHTML=`<article class="reader">
- <p class="back-row"><button type="button" class="btn ghost" onclick="history.back()">→ חזרה</button></p>
- <div class="reader-head"><div class="parsha">${esc(cat.parsha?('פרשת '+cat.parsha):(cat.holidays[0]||''))}</div>
- <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}${cat.gregorianDate?' · '+esc(cat.gregorianDate.split('-').reverse().join('.')):''} · כ־${cat.readingMinutes} דקות קריאה</div></div>
+ <p class="back-row"><button type="button" class="btn ghost" onclick="goBack()">→ חזרה</button></p>
+ <div class="reader-head"><div class="parsha">${esc(issueLabel(cat))}</div>
+ <div class="meta">${['גיליון '+cat.issue,cat.hebrewDate,cat.year,cat.gregorianDate?cat.gregorianDate.split('-').reverse().join('.'):'',cat.readingMinutes?'כ־'+cat.readingMinutes+' דקות קריאה':''].filter(Boolean).map(esc).join(' · ')}</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
  ${SET.showReaderSummary&&(it.summaryParts||it.summary)?`<div class="summary"><div class="sum-title">תקציר</div>${summaryPartsHtml({...cat,...it})}<div class="ai-note">נוצר באמצעות AI</div></div>`:''}
- ${cat.tags&&cat.tags.length?`<div class="tags reader-tags">${cat.tags.map(t=>`<button type="button" class="tag" onclick="goTag('${esc(t).replace(/'/g,"\\'")}')" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
+ ${cat.tags&&cat.tags.length?`<div class="tags reader-tags">${cat.tags.map(t=>`<button type="button" class="tag" data-tag="${esc(t)}" onclick="goTag(this.dataset.tag)" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
  <nav class="float-actions" aria-label="פעולות בעלון">
-  <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')"><span>⬇</span><small>PDF</small></button>
-  <button type="button" data-fav="${id}" data-fav-title="1" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span>★</span><small>מועדפים</small></button>
-  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span>⤴</span><small>שיתוף</small></button>
-  <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span>א−</span><small>הקטנה</small></button>
-  <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)"><span>א+</span><small>הגדלה</small></button>
-  <a title="דווח על טעות" aria-label="דווח על טעות" href="${reportUrl}" target="_blank" rel="noopener"><span>⚠</span><small>טעות?</small></a>
-  ${remote?`<button type="button" data-like="${id}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥</button>`:''}
+  <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>PDF</small></button>
+  <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
+  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true">⤴</span><small>שיתוף</small></button>
+  <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span aria-hidden="true">א−</span><small>הקטנה</small></button>
+  <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)"><span aria-hidden="true">א+</span><small>הגדלה</small></button>
+  <a title="דווח על טעות" aria-label="דווח על טעות" href="${reportUrl}" target="_blank" rel="noopener"><span aria-hidden="true">⚠</span><small>טעות?</small></a>
+  ${remote?`<button type="button" data-like="${id}" aria-pressed="${liked(id)}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥<small>לייק</small></button>`:''}
  </nav>
- ${resumeAt>600?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:'smooth'})">המשך מהמקום שעצרת ↓</button></p>`:''}
- ${heads.length>1?`<details class="toc"><summary><b>תוכן העניינים</b></summary><ol>${heads.map((h,i)=>`<li><a href="javascript:void(0)" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:'smooth'})">${esc(h)}</a></li>`).join('')}</ol></details>`:''}
+ ${resumeAt>600&&!urlParams.get('hl')&&!urlParams.get('sec')?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:scrollBehavior()})">המשך מהמקום שעצרת ↓</button></p>`:''}
+ ${heads.length>1?`<details class="toc"><summary><b>תוכן העניינים</b></summary><ol>${heads.map((h,i)=>`<li><button type="button" class="toc-link" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:scrollBehavior()})">${esc(h)}</button></li>`).join('')}</ol></details>`:''}
  ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
  <div class="paper" id="paper">
   ${secHtml(it.article)}
@@ -517,21 +583,27 @@ async function reader(id){
  </div>
   ${sameParsha.length||related.length?`<div class="related">
   ${sameParsha.length?`<h3>פרשת ${esc(cat.parsha)} בשנים אחרות</h3>${sameParsha.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · ${esc(x.year)} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
-  ${related.length?`<h3>עלונים קשורים</h3>${related.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · פרשת ${esc(x.parsha||'')} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
+  ${related.length?`<h3>עלונים קשורים</h3>${related.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · ${esc(issueLabel(x))} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
  </div>`:''}
  <div class="prevnext">
-  ${prev?`<a href="#/issue/${prev.id}"><small>העלון הקודם · גיליון ${prev.issue}</small>${esc(prev.parsha||'')} — ${esc(prev.shortTitle||prev.title)}</a>`:'<span></span>'}
-  ${next?`<a href="#/issue/${next.id}" style="text-align:left"><small>העלון הבא · גיליון ${next.issue}</small>${esc(next.parsha||'')} — ${esc(next.shortTitle||next.title)}</a>`:'<span></span>'}
+  ${prev?`<a href="#/issue/${prev.id}"><small>העלון הקודם · גיליון ${prev.issue}</small>${esc(issueLabel(prev))} — ${esc(prev.shortTitle||prev.title)}</a>`:'<span></span>'}
+  ${next?`<a href="#/issue/${next.id}" style="text-align:left"><small>העלון הבא · גיליון ${next.issue}</small>${esc(issueLabel(next))} — ${esc(next.shortTitle||next.title)}</a>`:'<span></span>'}
  </div>
  ${remote?`<section class="comments"><h2>תגובות</h2>
   <div id="clist">${(comments[id]||[]).map(c=>`<div class="comment"><b>${esc(c.name||'אורח')}</b> <time>${new Date(c.created_at).toLocaleDateString('he-IL')}</time><div>${esc(c.body)}</div></div>`).join('')||'<p class="sub">עדיין אין תגובות. היו הראשונים.</p>'}</div>
-  <input id="cname" placeholder="השם שלכם (לא חובה)">
-  <textarea id="cbody" rows="3" placeholder="כתבו תגובה על העלון…"></textarea>
+  <input id="cname" aria-label="השם שלכם" placeholder="השם שלכם (לא חובה)">
+  <textarea id="cbody" rows="3" aria-label="תגובה" placeholder="כתבו תגובה על העלון…"></textarea>
   <button class="btn burg" onclick="addComment('${id}')">שליחת תגובה</button>
  </section>`:''}
  </article>`;
- const hl=new URLSearchParams((location.hash.split('?')[1]||'')).get('hl');
- if(hl)highlightInPaper(hl);
+ document.title=`גיליון ${cat.issue} · ${issueLabel(cat)} — הרעיון השבועי`;
+ if(commentDraft&&$('#cbody')){$('#cbody').value=commentDraft.body;if($('#cname'))$('#cname').value=commentDraft.name}
+ const hl=urlParams.get('hl'),sec=urlParams.get('sec');
+ if(sec==='story'||sec==='pitgam'){
+  const target=document.getElementById('sec-'+sec);
+  if(target){target.scrollIntoView({block:'start'});target.classList.add('sec-flash');
+   setTimeout(()=>target.classList.remove('sec-flash'),2600)}
+ }else if(hl)highlightInPaper(hl);
 }
 function highlightInPaper(q){
  const paper=$('#paper');if(!paper)return;
@@ -549,7 +621,7 @@ function highlightInPaper(q){
     const mark=document.createElement('mark');
     const mid=node.splitText(a);mid.splitText(Math.max(1,b-a));
     mark.textContent=mid.textContent;mid.replaceWith(mark);
-    mark.scrollIntoView({block:'center'});
+    mark.scrollIntoView({block:'center',behavior:scrollBehavior()});
     return;
    }
   }
@@ -563,19 +635,26 @@ async function addComment(id){
  (comments[id]=comments[id]||[]).push(c);if(!remote)saveLocal();render();
 }
 function shareIssue(id){
- const it=byId(id),url=location.href;
- const text=`הרעיון השבועי · גיליון ${it.issue} · פרשת ${it.parsha||''} — ${it.title}`;
- if(navigator.share)navigator.share({title:text,text,url});
+ const it=byId(id);if(!it)return;
+ const url=location.href;
+ const text=`הרעיון השבועי · גיליון ${it.issue} · ${issueLabel(it)} — ${it.title}`;
+ if(navigator.share)navigator.share({title:text,text,url}).catch(()=>{});
  else copyText(text+'\n'+url);
 }
-function randomIssue(){location.hash='#/issue/'+DATA[Math.floor(Math.random()*DATA.length)].id}
-let secFilter={q:'',year:'',parsha:''};
+function randomIssue(){if(!DATA.length)return;
+ const cur=location.hash.slice(8).split('?')[0];
+ let it=DATA[Math.floor(Math.random()*DATA.length)];
+ if(DATA.length>1&&it.id===cur)it=DATA[(DATA.indexOf(it)+1)%DATA.length];
+ location.hash='#/issue/'+it.id}
+let secFilter={q:'',year:'',parsha:''},lastSecKind='';
 function secBar(kind){
  const years=filterVals('year'),parshas=filterVals('parsha');
  return `<div class="searchbar">
-  <select onchange="secFilter.year=this.value;renderSecList('${kind}')">
+  <div class="search-wrap"><input type="search" aria-label="חיפוש ב${kind==='story'?'סיפורים':'פתגמים'}" placeholder="חיפוש…" value="${esc(secFilter.q)}"
+   oninput="secFilter.q=this.value;renderSecList('${kind}')"></div>
+  <select aria-label="שנה" onchange="secFilter.year=this.value;renderSecList('${kind}')">
    <option value="">כל השנים</option>${years.map(y=>`<option ${secFilter.year===y?'selected':''}>${esc(y)}</option>`).join('')}</select>
-  <select onchange="secFilter.parsha=this.value;renderSecList('${kind}')">
+  <select aria-label="פרשה" onchange="secFilter.parsha=this.value;renderSecList('${kind}')">
    <option value="">כל הפרשות</option>${parshas.map(y=>`<option ${secFilter.parsha===y?'selected':''}>${esc(y)}</option>`).join('')}</select>
  </div><div id="secList"></div>`;
 }
@@ -587,26 +666,28 @@ function renderSecList(kind){
   .filter(x=>!secFilter.year||x.year===secFilter.year)
   .filter(x=>!secFilter.parsha||x.parsha===secFilter.parsha)
   .filter(x=>!q||norm(x[key].heading+' '+x[key].opening+' '+x.parsha).includes(q));
- el.innerHTML=r.length?`<p class="sub">${r.length} תוצאות</p><div class="clean-list">${r.map(it=>{
+ el.innerHTML=r.length?`<p class="sub" role="status">${r.length} תוצאות</p><div class="clean-list">${r.map(it=>{
   const c=it[key],label=kind==='story'?'הסיפור השבועי':'פתגם המלך';
   const txt=(c.heading?c.heading+'\n':'')+c.opening+'\n— הרעיון השבועי, גיליון '+it.issue;
   return `<article class="clean-card">
    <a class="clean-open" href="#/issue/${it.id}?sec=${kind}"><h3>${esc(c.heading||label)}</h3>
    <p>${esc(c.opening)}${c.opening.length>=240?'…':''}</p></a>
-   <span class="clean-meta">${label} · גיליון ${it.issue}${it.parsha?' · פרשת '+esc(it.parsha):''} · ${esc(it.year)}</span>
+   <span class="clean-meta">${label} · גיליון ${it.issue} · ${esc(issueLabel(it))} · ${esc(it.year)}</span>
    <div class="mini-actions">
     <a class="btn burg" href="#/issue/${it.id}?sec=${kind}">${kind==='story'?'לקריאת הסיפור':'לקריאת הפתגם'}</a>
     <button type="button" class="btn ghost" data-copy="${esc(txt)}" onclick="copyText(this.dataset.copy)">העתקה</button>
     <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">וואטסאפ</a>
-    <button type="button" class="btn ghost" data-fav="${it.id}" onclick="toggleFav('${it.id}')">${favs.has(it.id)?'★ הסר מהמועדפים':'☆ הוסף למועדפים'}</button>
+    <button type="button" class="btn ghost" data-fav="${it.id}" data-fav-label="1" aria-pressed="${favs.has(it.id)}" onclick="toggleFav('${it.id}')">${favs.has(it.id)?'★ הסר מהמועדפים':'☆ הוסף למועדפים'}</button>
    </div></article>`}).join('')}</div>`
   :'<div class="empty">לא נמצאו תוצאות.</div>';
 }
 function stories(){
+ if(lastSecKind!=='story'){secFilter={q:'',year:'',parsha:''};lastSecKind='story'}
  app.innerHTML=`<h2 class="section">אינדקס הסיפורים</h2><p class="sub">הסיפורים השבועיים מהעלונים</p>${secBar('story')}`;
  renderSecList('story');
 }
 function pitgamim(){
+ if(lastSecKind!=='pitgam'){secFilter={q:'',year:'',parsha:''};lastSecKind='pitgam'}
  app.innerHTML=`<h2 class="section">פתגמי המלך</h2><p class="sub">פתגמים מהרבי</p>${secBar('pitgam')}`;
  renderSecList('pitgam');
 }
@@ -614,7 +695,7 @@ function timeline(){
  const byYear={};DATA.forEach(it=>{(byYear[it.year]=byYear[it.year]||[]).push(it)});
  app.innerHTML=`<h2 class="section">ציר זמן</h2><p class="sub">העלונים שנה אחר שנה, גיליון אחר גיליון</p>
  <div class="timeline">${Object.entries(byYear).map(([y,items])=>`<div class="tl-year">${esc(y)} · ${items.length} עלונים</div>
-  ${items.map(it=>`<div class="tl-item"><b>גיליון ${it.issue}</b><a href="#/issue/${it.id}">פרשת ${esc(it.parsha||it.holidays[0]||'')} — ${esc(it.shortTitle||it.title)}</a><span class="sub">${esc(it.hebrewDate)}</span></div>`).join('')}`).join('')}</div>`;
+  ${items.map(it=>`<div class="tl-item"><b>גיליון ${it.issue}</b><a href="#/issue/${it.id}">${esc(issueLabel(it))} — ${esc(it.shortTitle||it.title)}</a><span class="sub">${esc(it.hebrewDate)}</span></div>`).join('')}`).join('')}</div>`;
 }
 let favSort='new';
 function favorites(){
@@ -628,7 +709,7 @@ function settingsPage(){
  const chk=(k,l)=>`<label class="set-row"><span>${l}</span><input type="checkbox" ${SET[k]?'checked':''} onchange="setSetting('${k}',this.checked)"></label>`;
  app.innerHTML=`<h2 class="section">הגדרות</h2><p class="sub">ההתאמה האישית נשמרת בדפדפן הזה</p>
  <div class="settings">
-  <label class="set-row"><span>גודל גופן <b>${SET.fs}</b></span>
+  <label class="set-row"><span>גודל גופן הקריאה <b id="fsVal">${SET.fs}</b></span>
    <input type="range" min="16" max="25" step="1" value="${SET.fs}" onchange="setSetting('fs',+this.value)"></label>
   <label class="set-row"><span>גופן קריאה</span>${sel('font',[['serif','סריף (Frank Ruhl)'],['sans','סנס (Heebo)']])}</label>
   <label class="set-row"><span>מצב תצוגה</span>${sel('theme',[['auto','אוטומטי'],['light','בהיר'],['dark','כהה']])}</label>
@@ -645,8 +726,8 @@ function settingsPage(){
   <label class="set-row"><span>צבע הדגשה</span>${sel('accent',[['orange','כתום העלון'],['burgundy','בורדו'],['gold','זהב']])}</label>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
    <button class="btn ghost" onclick="exportSettings()">ייצוא מועדפים והגדרות</button>
-   <label class="btn ghost" style="cursor:pointer">ייבוא<input type="file" accept=".json,application/json" hidden onchange="importSettings(this)"></label>
-   <button class="btn ghost" onclick="resetSettings()">איפוס הגדרות</button>
+   <label class="btn ghost import-label" style="cursor:pointer">ייבוא<input type="file" accept=".json,application/json" onchange="importSettings(this)"></label>
+   <button class="btn ghost" id="resetSettingsBtn" onclick="resetSettings()">איפוס הגדרות</button>
   </div>
  </div>`;
 }
@@ -657,7 +738,7 @@ function missingPage(){
  const lo=Math.min(...have),hi=Math.max(...have);
  const missing=[];for(let n=lo;n<=hi;n++)if(!have.has(n))missing.push(n);
  app.innerHTML=`<h2 class="section">חסרים בארכיון</h2>
- <p class="sub">בארכיון ${DATA.length} עלונים מתוך ${hi-lo+1} בטווח ${lo}–${hi}. חסרים ${missing.length} גיליונות:</p>
+ <p class="sub">בארכיון ${DATA.length} עלונים (${have.size} מספרי גיליון) מתוך ${hi-lo+1} בטווח ${lo}–${hi}. חסרים ${missing.length} גיליונות:</p>
  <div class="missing-list">${missing.map(n=>`<span>גיליון ${n}</span>`).join('')}</div>
  <p>יש לכם אחד מהם כ־PDF? נשמח לקבל אותו ולהוסיף לארכיון.</p>
  <a class="btn burg" target="_blank" rel="noopener"
@@ -672,55 +753,77 @@ function aboutPage(){
  <p><a href="#/missing" style="text-decoration:underline">גיליונות חסרים בארכיון</a> · <a href="feed.xml" style="text-decoration:underline">RSS לעלונים חדשים</a></p>
  </div>`;
 }
+let srcQuery='',srcType='',srcShown=100;
 async function sourcesPage(){
  app.innerHTML=`<h2 class="section">אינדקס מראי מקומות</h2><p class="sub">אזכורי מקורות כפי שהם מופיעים בעלונים</p><div id="srcList"><div class="loading">טוען…</div></div>`;
- if(!SOURCES){try{SOURCES=await(await fetch('sources.json')).json()}catch(e){SOURCES=[]}}
+ if(!SOURCES){try{const r=await fetch('sources.json');if(!r.ok)throw new Error(r.status);SOURCES=await r.json()}
+  catch(e){if(location.hash==='#/sources')$('#srcList').innerHTML='<div class="empty">לא הצלחנו לטעון את המקורות.<br><button class="btn burg" onclick="sourcesPage()">ניסיון חוזר</button></div>';return}}
  if(location.hash!=='#/sources')return;
  const types=[...new Set(SOURCES.map(x=>x.type))];
  const el=$('#srcList');
  el.innerHTML=`<div class="searchbar">
-  <select id="srcType" aria-label="סוג מקור"><option value="">כל הסוגים</option>${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+  <div class="search-wrap"><input type="search" id="srcQuery" aria-label="חיפוש מקור" placeholder="חיפוש מקור…" value="${esc(srcQuery)}"></div>
+  <select id="srcType" aria-label="סוג מקור"><option value="">כל הסוגים</option>${types.map(t=>`<option ${srcType===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
   <div id="srcResults"></div>`;
  const draw=()=>{
-  const q='',t=$('#srcType').value;
-  const r=SOURCES.filter(x=>(!t||x.type===t)&&(!q||norm(x.label+' '+x.context).includes(q))).slice(0,200);
-  $('#srcResults').innerHTML=`<p class="sub">${r.length} אזכורים</p><div class="clean-list">${r.map(x=>`
+  const q=norm(srcQuery);
+  const all=SOURCES.filter(x=>(!srcType||x.type===srcType)&&(!q||norm(x.label+' '+x.context).includes(q)));
+  const r=all.slice(0,srcShown);
+  $('#srcResults').innerHTML=all.length?`<p class="sub" role="status">${all.length} אזכורים</p><div class="clean-list">${r.map(x=>`
    <a class="clean-card" href="#/issue/${x.id}"><h3>${esc(x.label)}</h3>
    <p>${esc(x.context)}</p>
-   <span class="clean-meta">${esc(x.type)} · גיליון ${x.issue}${x.parsha?' · פרשת '+esc(x.parsha):''}</span></a>`).join('')}</div>`;
+   <span class="clean-meta">${esc(x.type)} · גיליון ${x.issue} · ${esc(x.parsha?('פרשת '+x.parsha):'')}</span></a>`).join('')}</div>
+   ${all.length>r.length?`<div style="text-align:center;margin-top:18px"><button class="btn" id="srcMore">הצגת עוד (${all.length-r.length} נוספים)</button></div>`:''}`
+   :'<div class="empty">לא נמצאו מקורות לפי החיפוש הזה.</div>';
+  const more=$('#srcMore');if(more)more.onclick=()=>{srcShown+=100;draw()};
  };
- $('#srcType').onchange=draw;draw();
+ $('#srcQuery').oninput=e=>{srcQuery=e.target.value;srcShown=100;draw()};
+ $('#srcType').onchange=e=>{srcType=e.target.value;srcShown=100;draw()};
+ draw();
+}
+function bookletChromeHtml(sel){
+ return sel.length?`<p><button class="btn burg" onclick="printBooklet()">הדפסת החוברת (${sel.length} עלונים)</button>
+ <button class="btn ghost" onclick="booklet.clear();saveBooklet();render(true)">ניקוי הבחירה</button></p>
+ <div class="booklet-order">${sel.map((it,i)=>`<div class="booklet-row"><span>${i+1}. גיליון ${it.issue} · ${esc(issueLabel(it))}</span><button type="button" class="btn ghost" data-move="${it.id}:-1" aria-label="העלאת גיליון ${it.issue}" onclick="moveBooklet('${it.id}',-1)">↑</button><button type="button" class="btn ghost" data-move="${it.id}:1" aria-label="הורדת גיליון ${it.issue}" onclick="moveBooklet('${it.id}',1)">↓</button><button type="button" class="btn ghost" onclick="booklet.delete('${it.id}');saveBooklet();render(true)">הסרה</button></div>`).join('')}</div>`:'';
+}
+function refreshBookletChrome(){
+ const sel=[...booklet].map(byId).filter(Boolean);
+ const count=$('#bookletCount');if(count)count.textContent=sel.length;
+ const chrome=$('#bookletChrome');if(chrome)chrome.innerHTML=bookletChromeHtml(sel);
 }
 function bookletPage(){
  const sel=[...booklet].map(byId).filter(Boolean);
  app.innerHTML=`<h2 class="section">חוברת להדפסה</h2>
- <p class="sub">בחרו עלונים, ואז הדפיסו את כולם כחוברת אחת (או שמרו כ־PDF מהדפדפן). נבחרו ${sel.length}.</p>
- ${sel.length?`<p><button class="btn burg" onclick="printBooklet()">הדפסת החוברת (${sel.length} עלונים)</button>
- <button class="btn ghost" onclick="booklet.clear();localStorage.setItem('haraayon-booklet','[]');render()">ניקוי הבחירה</button></p>
- <div class="booklet-order">${sel.map((it,i)=>`<div class="booklet-row"><span>${i+1}. גיליון ${it.issue} · פרשת ${esc(it.parsha||'')}</span><button type="button" class="btn ghost" aria-label="העלאה" onclick="moveBooklet('${it.id}',-1)">↑</button><button type="button" class="btn ghost" aria-label="הורדה" onclick="moveBooklet('${it.id}',1)">↓</button><button type="button" class="btn ghost" onclick="booklet.delete('${it.id}');localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));render()">הסרה</button></div>`).join('')}</div>`:''}
+ <p class="sub">בחרו עלונים, ואז הדפיסו את כולם כחוברת אחת (או שמרו כ־PDF מהדפדפן). נבחרו <b id="bookletCount">${sel.length}</b>.</p>
+ <div id="bookletChrome">${bookletChromeHtml(sel)}</div>
  <div class="booklet-pick">${[...DATA].reverse().map(it=>`
   <label><input type="checkbox" ${booklet.has(it.id)?'checked':''}
-   onchange="this.checked?booklet.add('${it.id}'):booklet.delete('${it.id}');localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));render()">
-  <span><b>גיליון ${it.issue}</b> · פרשת ${esc(it.parsha||'')} · ${esc(it.year)} — ${esc(it.shortTitle||it.title)}</span></label>`).join('')}</div>`;
+   onchange="this.checked?booklet.add('${it.id}'):booklet.delete('${it.id}');saveBooklet();refreshBookletChrome()">
+  <span><b>גיליון ${it.issue}</b> · ${esc(issueLabel(it))} · ${esc(it.year)} — ${esc(it.shortTitle||it.title)}</span></label>`).join('')}</div>`;
 }
-function moveBooklet(id,d){const a=[...booklet],i=a.indexOf(id),j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];booklet=new Set(a);localStorage.setItem('haraayon-booklet',JSON.stringify(a));render(true)}
+function moveBooklet(id,d){const a=[...booklet],i=a.indexOf(id),j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];booklet=new Set(a);saveBooklet();refreshBookletChrome();
+ const b=document.querySelector(`[data-move="${id}:${d}"]`);if(b)b.focus()}
 async function printBooklet(){
  const items=[...booklet].map(byId).filter(Boolean);
  if(!items.length)return;
  app.innerHTML='<div class="loading">מכין חוברת…</div>';
  let html='<h2 class="section">הרעיון השבועי — חוברת</h2>';
+ try{
  for(const cat of items){
   const it=await loadIssue(cat.id);
+  if(location.hash!=='#/booklet')return;
   html+=`<article class="reader" style="page-break-after:always">
-   <div class="reader-head"><div class="parsha">פרשת ${esc(cat.parsha||'')}</div>
+   <div class="reader-head"><div class="parsha">${esc(issueLabel(cat))}</div>
    <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}</div></div>
    <h1>${esc(it.title)}</h1><div class="paper">
    ${it.article.map(x=>`${x.heading?`<h2>${esc(x.heading)}</h2>`:''}${paras(x.paragraphs)}`).join('')}
    ${it.pitgam.map(x=>`<div class="box"><span class="box-title">פתגם המלך</span>${x.heading?`<h3>${esc(x.heading)}</h3>`:''}${paras(x.paragraphs)}</div>`).join('')}
    ${it.story.map(x=>`<div class="box"><span class="box-title">הסיפור השבועי</span>${x.heading?`<h3>${esc(x.heading)}</h3>`:''}${paras(x.paragraphs)}</div>`).join('')}
+   ${(it.dedications||[]).length?`<div class="dedication">${it.dedications.map(esc).join('<br>')}</div>`:''}
    </div></article>`;
  }
- app.innerHTML=html+'<p style="text-align:center"><button class="btn burg" onclick="window.print()">הדפסה / שמירה כ־PDF</button></p>';
+ }catch(e){app.innerHTML='<div class="empty">לא הצלחנו להכין את החוברת.<br><button class="btn burg" onclick="render()">חזרה לחוברת</button></div>';return}
+ app.innerHTML=html+'<p class="no-print" style="text-align:center"><button class="btn burg" onclick="window.print()">הדפסה / שמירה כ־PDF</button> <button class="btn ghost" onclick="render()">חזרה לבחירה</button></p>';
  window.scrollTo(0,0);
 }
 // ---- admin ----
@@ -750,25 +853,25 @@ function adminPage(){
   <p class="note">הקובץ והטוקן נשארים בדפדפן שלכם בלבד. הטוקן לא נשלח לשום שרת חוץ מ־GitHub,
   ולא נשמר אלא אם סימנתם לשמור אותו במכשיר זה. צריך טוקן GitHub עם הרשאת כתיבה למאגר
   haraayon-hashavui (Contents: Read and write).</p>
-  <label>קובץ PDF של העלון</label>
+  <label for="admFile">קובץ PDF של העלון</label>
   <input type="file" id="admFile" accept="application/pdf">
   <div class="row">
-   <div><label>מספר גיליון</label><input type="text" id="admIssue" inputmode="numeric" value="${hi+1}"></div>
-   <div><label>פרשה</label><input type="text" id="admParsha" placeholder="למשל: וארא"></div>
+   <div><label for="admIssue">מספר גיליון</label><input type="text" id="admIssue" inputmode="numeric" value="${hi+1}"></div>
+   <div><label for="admParsha">פרשה</label><input type="text" id="admParsha" placeholder="למשל: וארא"></div>
   </div>
   <div class="row">
-   <div><label>תאריך עברי</label><input type="text" id="admDate" placeholder="למשל: א׳ שבט"></div>
-   <div><label>שנה</label><input type="text" id="admYear" value="תשפ&quot;ז"></div>
+   <div><label for="admDate">תאריך עברי</label><input type="text" id="admDate" placeholder="למשל: א׳ שבט"></div>
+   <div><label for="admYear">שנה</label><input type="text" id="admYear" value="תשפ&quot;ז"></div>
   </div>
-  <label>כותרת המאמר</label>
+  <label for="admTitle">כותרת המאמר</label>
   <input type="text" id="admTitle" placeholder="כותרת העלון">
-  <label>תקציר (נוצר ב־AI או ידני)</label>
+  <label for="admSummary">תקציר (נוצר ב־AI או ידני)</label>
   <textarea id="admSummary" rows="3"></textarea>
-  <label>טוקן GitHub (רק בדפדפן שלכם)</label>
+  <label for="admToken">טוקן GitHub (רק בדפדפן שלכם)</label>
   <input type="password" id="admToken" autocomplete="off" placeholder="github_pat_…"
-   value="${esc(localStorage.getItem('haraayon-gh-token')||'')}">
+   value="${esc(store.get('haraayon-gh-token')||'')}">
   <label style="font-weight:400"><input type="checkbox" id="admSaveToken" style="width:20px;height:20px;vertical-align:middle"
-   ${localStorage.getItem('haraayon-gh-token')?'checked':''}> לשמור את הטוקן במכשיר זה</label>
+   ${store.get('haraayon-gh-token')?'checked':''}> לשמור את הטוקן במכשיר זה</label>
   <div>
    <button class="btn burg" onclick="adminUpload()">העלאת העלון לאתר</button>
    <button class="btn ghost" onclick="adminPackage()">הורדת חבילה מוכנה בלבד</button>
@@ -782,11 +885,12 @@ function admStatus(t){const el=$('#adminStatus');if(el)el.textContent=t}
 async function adminPrepare(){
  const file=$('#admFile').files[0];
  if(!file)throw new Error('בחרו קובץ PDF');
+ if(file.type&&file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name))throw new Error('הקובץ אינו PDF');
  const issue=+$('#admIssue').value,parsha=$('#admParsha').value.trim(),
   hebrewDate=$('#admDate').value.trim(),year=$('#admYear').value.trim(),
   title=$('#admTitle').value.trim()||('פרשת '+parsha),
   summary=$('#admSummary').value.trim();
- if(!issue||!parsha)throw new Error('חסר מספר גיליון או פרשה');
+ if(!Number.isInteger(issue)||issue<=0||!parsha)throw new Error('חסר מספר גיליון תקין או פרשה');
  if(DATA.some(x=>x.issue===issue))throw new Error('גיליון '+issue+' כבר קיים בארכיון');
  const buf=new Uint8Array(await file.arrayBuffer());
  let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode(...buf.subarray(i,i+32768));
@@ -794,10 +898,17 @@ async function adminPrepare(){
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))]
   .map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,8);
  const id=issue+'-'+hash;
- const cat={id,issue,issuePrinted:issue,parsha,chumash:'',year,title,subtitle:'',summary,
+ const CHUMASH_BY_PARSHA={'בראשית':['בראשית','נח','לך לך','וירא','חיי שרה','תולדות','ויצא','וישלח','וישב','מקץ','ויגש','ויחי'],
+  'שמות':['שמות','וארא','בא','בשלח','יתרו','משפטים','תרומה','תצווה','כי תשא','תשא','ויקהל','פקודי'],
+  'ויקרא':['ויקרא','צו','שמיני','תזריע','מצורע','אחרי מות','אחרי קדושים','קדושים','אמור','בהר','בחוקותי'],
+  'במדבר':['במדבר','נשא','בהעלותך','שלח','קורח','קרח','חוקת','בלק','פנחס','מטות','מסעי','מטות מסעי'],
+  'דברים':['דברים','ואתחנן','עקב','ראה','שופטים','כי תצא','תצא','כי תבוא','תבוא','ניצבים','וילך','ניצבים וילך','נצבים וילך','האזינו','וזאת הברכה']};
+ const chumash=Object.keys(CHUMASH_BY_PARSHA).find(c=>CHUMASH_BY_PARSHA[c].includes(parsha))||'';
+ const summaryParts={article:summary,pitgam:'',story:''};
+ const cat={id,issue,issuePrinted:issue,parsha,chumash,year,title,subtitle:'',summary,summaryParts,
   tags:[],holidays:[],cover:'',incomplete:false,chars:0,pages:0,hebrewDate,
   gregorianDate:'',shortTitle:title,headings:[],storyCard:null,pitgamCard:null,readingMinutes:5};
- const full={id,issue,parsha,chumash:'',year,title,subtitle:'',summary,hebrewDate,gregorianDate:'',
+ const full={id,issue,parsha,chumash,year,title,subtitle:'',summary,summaryParts,hebrewDate,gregorianDate:'',
   article:[{heading:'',paragraphs:['העלון המלא זמין בקובץ ה־PDF המקורי.']}],
   pitgam:[],story:[],dedications:[],shabbatTimes:[],incomplete:false,tags:[],holidays:[]};
  return {file,id,cat,full,b64,issue,parsha};
@@ -817,16 +928,26 @@ async function adminUpload(){
   admStatus('מכין את העלון…');
   const token=$('#admToken').value.trim();
   if(!token)throw new Error('הזינו טוקן GitHub, או השתמשו בהורדת חבילה');
-  if($('#admSaveToken').checked)localStorage.setItem('haraayon-gh-token',token);
-  else localStorage.removeItem('haraayon-gh-token');
+  if($('#admSaveToken').checked)store.set('haraayon-gh-token',token);
+  else store.remove('haraayon-gh-token');
   const p=await adminPrepare();
   admStatus('מעלה PDF…');
   await ghPut(token,'pdfs-b64/'+p.id+'.txt',p.b64,'גיליון '+p.issue+' PDF');
   admStatus('מעלה עמוד קריאה…');
   await ghPut(token,'issues/'+p.id+'.json',JSON.stringify(p.full),'גיליון '+p.issue+' תוכן');
   admStatus('מעדכן קטלוג…');
-  const catalog=[...DATA,p.cat].sort((a,b)=>a.issue-b.issue);
+  let fresh=DATA;
+  try{const r=await fetch('catalog.json',{cache:'no-store'});if(r.ok)fresh=await r.json()}catch(_){}
+  if(fresh.some(x=>x.issue===p.issue&&x.id!==p.id))throw new Error('גיליון '+p.issue+' כבר קיים בארכיון');
+  const catalog=[...fresh.filter(x=>x.id!==p.id),p.cat].sort((a,b)=>a.issue-b.issue);
   await ghPut(token,'catalog.json',JSON.stringify(catalog),'גיליון '+p.issue+' קטלוג');
+  admStatus('מעדכן חיפוש…');
+  try{
+   const r=await fetch('search.json',{cache:'no-store'});
+   if(r.ok){const rows=await r.json();
+    const text=[p.cat.title,p.cat.parsha,p.cat.summary].filter(Boolean).join(' ');
+    await ghPut(token,'search.json',JSON.stringify([...rows.filter(x=>x.id!==p.id),{id:p.id,text,n:norm(text)}]),'גיליון '+p.issue+' חיפוש');}
+  }catch(_){/* חיפוש מלא יושלם בעדכון מהמחשב */}
   admStatus('העלון עלה. האתר יתעדכן בעוד דקה־שתיים: גיליון '+p.issue+' פרשת '+p.parsha);
  }catch(e){admStatus('שגיאה: '+e.message)}
 }
@@ -841,38 +962,47 @@ async function adminPackage(){
  }catch(e){admStatus('שגיאה: '+e.message)}
 }
 
-const scrollByHash={};let lastHash=null;
+const scrollByHash={};let lastHash=null,commentDraft=null,navCount=0;
+function goBack(){if(navCount>0)history.back();else location.hash='#/'}
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 function render(preserve){
  const h=location.hash||'#/';
  if(lastHash!==null)scrollByHash[lastHash]=scrollY;
  if(h.startsWith('#/issue/')&&lastHash&&lastHash.startsWith('#/issue/')===false){}
  const prevIssue=(lastHash||'').match(/^#\/issue\/([^?]+)/);
- if(prevIssue)localStorage.setItem('haraayon-pos-'+prevIssue[1],scrollY);
+ if(prevIssue)store.set('haraayon-pos-'+prevIssue[1],String(scrollY));
  const sameRoute=preserve||h===lastHash;
  const keepY=sameRoute?scrollY:(scrollByHash[h]||0);
- const draftName=$('#cname')?.value,draftBody=$('#cbody')?.value;
+ if($('#cbody'))commentDraft={name:$('#cname')?.value||'',body:$('#cbody').value};
  readUrlState();
- if(h.startsWith('#/issue/'))reader(h.slice(8).split('?')[0]);
- else if(h.startsWith('#/shabbat/'))location.hash='#/issue/'+h.slice(10);
- else if(h.startsWith('#/all'))all();
- else if(h==='#/missing')missingPage();
- else if(h==='#/about')aboutPage();
- else if(h==='#/sources')sourcesPage();
- else if(h==='#/booklet')bookletPage();
- else if(h==='#/admin')adminPage();
- else if(h==='#/stories')stories();
- else if(h==='#/pitgamim')pitgamim();
- else if(h==='#/timeline')timeline();
- else if(h==='#/favorites')favorites();
- else if(h==='#/settings')settingsPage();
- else home();
+ const route=h.split('?')[0];
+ document.body.classList.toggle('reader-mode',route.startsWith('#/issue/'));
+ if(route.startsWith('#/issue/')&&route.length>8)reader(route.slice(8));
+ else if(route.startsWith('#/shabbat/')){location.hash='#/issue/'+route.slice(10);return}
+ else if(route==='#/all')all();
+ else if(route==='#/missing')missingPage();
+ else if(route==='#/about')aboutPage();
+ else if(route==='#/sources')sourcesPage();
+ else if(route==='#/booklet')bookletPage();
+ else if(route==='#/admin')adminPage();
+ else if(route==='#/stories')stories();
+ else if(route==='#/pitgamim')pitgamim();
+ else if(route==='#/timeline')timeline();
+ else if(route==='#/favorites')favorites();
+ else if(route==='#/settings')settingsPage();
+ else if(route==='#/'||route===''||route==='#')home();
+ else app.innerHTML='<div class="empty">הדף לא נמצא.<br><a class="btn burg" href="#/">לדף הבית</a></div>';
  observeCovers();
- if(draftBody!==undefined&&$('#cbody')){$('#cbody').value=draftBody;if($('#cname'))$('#cname').value=draftName||''}
- window.scrollTo(0,h.startsWith('#/issue/')&&!sameRoute?0:keepY);
+ window.scrollTo(0,route.startsWith('#/issue/')&&!sameRoute&&!(h.includes('sec=')||h.includes('hl='))?0:keepY);
+ const routeChanged=!sameRoute&&lastHash!==null;
+ if(routeChanged)navCount++;
  lastHash=h;updateProgress();markBottomNav();
- const titles={'#/':'הרעיון השבועי — ארכיון העלונים','#/all':'כל העלונים — הרעיון השבועי','#/stories':'סיפורים — הרעיון השבועי','#/pitgamim':'פתגמי המלך — הרעיון השבועי','#/admin':'מנהל — הרעיון השבועי','#/about':'אודות — הרעיון השבועי'};
- document.title=titles[h.split('?')[0]]||'הרעיון השבועי — ארכיון העלונים';
+ const titles={'#/':'הרעיון השבועי — ארכיון העלונים','#/all':'חיפוש — הרעיון השבועי','#/stories':'סיפורים — הרעיון השבועי','#/pitgamim':'פתגמי המלך — הרעיון השבועי','#/sources':'מקורות — הרעיון השבועי','#/timeline':'ציר זמן — הרעיון השבועי','#/booklet':'חוברת — הרעיון השבועי','#/favorites':'מועדפים — הרעיון השבועי','#/settings':'הגדרות — הרעיון השבועי','#/missing':'חסרים בארכיון — הרעיון השבועי','#/admin':'מנהל — הרעיון השבועי','#/about':'אודות — הרעיון השבועי'};
+ if(!route.startsWith('#/issue/'))document.title=titles[route]||'הרעיון השבועי — ארכיון העלונים';
+ if(routeChanged){
+  const heading=app.querySelector('h1,h2.section');
+  if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}
+ }
 }
 window.addEventListener('hashchange',()=>render());
 applySettings();
@@ -891,15 +1021,20 @@ menuBtn.onclick=()=>{
  const open=mainNav.classList.toggle('open');
  menuBtn.setAttribute('aria-expanded',open);
 };
-mainNav.addEventListener('click',e=>{if(e.target.tagName==='A'){mainNav.classList.remove('open');menuBtn.setAttribute('aria-expanded','false')}});
+function closeMenu(){mainNav.classList.remove('open');menuBtn.setAttribute('aria-expanded','false')}
+mainNav.addEventListener('click',e=>{if(e.target.closest('a'))closeMenu()});
+document.addEventListener('click',e=>{if(mainNav.classList.contains('open')&&!e.target.closest('.topbar'))closeMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mainNav.classList.contains('open')){closeMenu();menuBtn.focus()}});
 function markBottomNav(){
  const h=location.hash||'#/';
- const key=h==='#/'||h===''?'home':h==='#/all'?'search':h==='#/favorites'?'favorites':h==='#/settings'?'settings':'';
+ const route=h.split('?')[0];
+ const key=route==='#/'||route===''?'home':route==='#/all'?'search':route==='#/favorites'?'favorites':route==='#/settings'?'settings':'';
  document.querySelectorAll('#bottomBar a').forEach(a=>a.classList.toggle('on',a.dataset.nav===key));
- document.querySelectorAll('#mainNav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')===h.split('?')[0]));
+ document.querySelectorAll('#mainNav a').forEach(a=>{const on=a.getAttribute('href')===route;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ document.querySelectorAll('#bottomBar a').forEach(a=>{if(a.classList.contains('on'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
 }
 document.querySelector('#bottomBar [data-nav="search"]').addEventListener('click',()=>{
- setTimeout(()=>{const i=$('#searchInput');if(i){i.focus();i.scrollIntoView({block:'center'})}},60);
+ setTimeout(()=>{const i=$('#searchInput');if(i){i.focus();i.scrollIntoView({block:'center',behavior:scrollBehavior()})}},60);
 });
 // swipe between issues (reader only): horizontal, decisive, not while selecting text
 let touchStart=null,pinchDist=0;
@@ -909,6 +1044,7 @@ addEventListener('touchstart',e=>{
   touchStart=null;return;
  }
  const t=e.touches[0];
+ if(e.target.closest('a,button,input,select,textarea,.float-actions,.toc,details')){touchStart=null;return}
  touchStart={x:t.clientX,y:t.clientY,time:Date.now()};
 },{passive:true});
 addEventListener('touchmove',e=>{
@@ -928,7 +1064,13 @@ addEventListener('touchend',e=>{
  const target=dx<0?DATA[idx+1]:DATA[idx-1];
  if(target)location.hash='#/issue/'+target.id;
 },{passive:true});
-(async()=>{try{DATA=await(await fetch('catalog.json')).json();await loadSocial();render();
+(async()=>{try{const r=await fetch('catalog.json');if(!r.ok)throw new Error(r.status);
+ DATA=await r.json();if(!Array.isArray(DATA))throw new Error('bad catalog');
+ const validIds=new Set(DATA.map(x=>x.id));
+ favs=new Set([...favs].filter(id=>validIds.has(id)));
+ booklet=new Set([...booklet].filter(id=>validIds.has(id)));
+ saveLocal();saveBooklet();
+ await loadSocial();render();
  if('requestIdleCallback' in window)requestIdleCallback(()=>ensureSearch().catch(()=>{}),{timeout:4000});
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});}
-catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את נתוני העלונים.</div>'}})();
+catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את נתוני העלונים.<br><button class="btn burg" onclick="location.reload()">ניסיון חוזר</button></div>'}})();
