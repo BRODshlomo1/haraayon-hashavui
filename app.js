@@ -45,7 +45,7 @@ async function downloadPdf(id){
  }
 }
 function card(it,i=0){
- const snippet=(it.article?.[0]?.paragraphs?.[0]||it.subtitle||'').slice(0,180);
+ const snippet=it.summary||(it.article?.[0]?.paragraphs?.[0]||it.subtitle||'').slice(0,180);
  return `<article class="card" style="animation-delay:${Math.min(i*40,400)}ms">
   <div class="card-top"><span class="issue">גיליון ${it.issue??''}</span>
    <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
@@ -68,7 +68,7 @@ function filtered(){
   if(filters.holiday&&!it.holidays.includes(filters.holiday))return false;
   if(filters.q){const q=filters.q.trim();
    if(/^\d+$/.test(q))return String(it.issue)===q;
-   const hay=(it.title+' '+it.subtitle+' '+it.parsha+' '+it.tags.join(' ')+' '+it.text);
+   const hay=(it.title+' '+it.subtitle+' '+(it.summary||'')+' '+it.parsha+' '+it.tags.join(' ')+' '+it.text);
    return q.split(/\s+/).every(w=>hay.includes(w));}
   return true});
  if(filters.sort==='new')r=[...r].reverse();
@@ -123,6 +123,7 @@ function reader(id){
  <div class="reader-head"><div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||''))}</div>
  <div class="meta">גיליון ${it.issue} · ${esc(it.hebrewDate)} · ${esc(it.year)}${it.shabbatTimes.length?` · זמני השבת (חיפה): ${it.shabbatTimes.join(' / ')}`:''} · מקור: ${srcLabel(it.source)}</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
+ ${it.summary?`<div class="summary"><b>תקציר:</b> ${esc(it.summary)}</div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
  <div class="reader-actions">
   <button class="btn burg" onclick="downloadPdf('${it.id}')">הורדת PDF מקורי להדפסה</button>

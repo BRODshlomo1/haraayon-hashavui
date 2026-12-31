@@ -72,7 +72,10 @@ body.dark .chip{color:var(--orange2)}
 .card-body{padding:16px 20px 18px;display:flex;flex-direction:column;gap:9px;flex:1}
 .card-body h3{margin:0;font-family:"Frank Ruhl Libre",serif;font-size:21px;line-height:1.35;color:var(--burgundy2)}
 body.dark .card-body h3{color:var(--orange2)}
-.card-body p{margin:0;color:var(--muted);font-size:16px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card-body p{margin:0;color:var(--muted);font-size:16px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.summary{max-width:760px;margin:16px auto 4px;background:rgba(232,145,58,.12);border:1.5px solid var(--orange);
+ border-radius:16px;padding:16px 20px;font-size:18px;line-height:1.65;text-align:start}
+.summary b{color:var(--burgundy2)} body.dark .summary b{color:var(--orange2)}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
 .tag{font-size:13px;background:rgba(232,145,58,.16);color:var(--burgundy2);border-radius:999px;padding:2px 11px;font-weight:600}
 body.dark .tag{color:var(--orange2)}
