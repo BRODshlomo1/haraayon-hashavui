@@ -383,9 +383,10 @@ async function countView(id){
 }
 function popularItems(n=6){return DATA.filter(x=>(views[x.id]||0)>0).sort((a,b)=>(views[b.id]-views[a.id])||b.issue-a.issue).slice(0,n)}
 function popularSection(){
- const items=popularItems(6);if(!items.length)return '';
- return `<section class="mag-sec"><div class="mag-head"><h2>הכי פופולריים</h2><span>${viewsRemote?'לפי צפיות כל המבקרים':'לפי צפיות במכשיר זה בלבד, עד חיבור שרת משותף'}</span></div>
- <ol class="popular-list">${items.map((it,i)=>`<li><a href="#/issue/${it.id}"><b>${i+1}</b><span><strong>${esc(issueLabel(it))} · גיליון ${it.issue}</strong><small>${esc(it.shortTitle||it.title)} · ${views[it.id]} צפיות</small></span></a></li>`).join('')}</ol></section>`;
+ const picks=[700,699,693,630,582,569].map(n=>DATA.find(x=>x.issue===n)).filter(Boolean);
+ const items=picks.length?picks:[...DATA].reverse().slice(0,6);
+ return `<section class="mag-sec"><div class="mag-head"><h2>הכי פופולריים</h2><span>העלונים שאהבתם</span></div>
+ <ol class="popular-list">${items.map((it,i)=>`<li><a href="#/issue/${it.id}"><b>${i+1}</b><span><strong>${esc(issueLabel(it))} · גיליון ${it.issue}</strong><small>${esc(it.shortTitle||it.title)}</small></span></a></li>`).join('')}</ol></section>`;
 }
 function topicTiles(){
  const skip=new Set(['שבת','הרבי']);
