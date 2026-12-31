@@ -25,6 +25,25 @@ async function toggleLike(id){
  if(!remote)saveLocal(); render();
 }
 function toggleFav(id){favs.has(id)?favs.delete(id):favs.add(id);saveLocal();render()}
+async function downloadPdf(id){
+ const it=DATA.find(x=>x.id===id);
+ const win=window.open('','_blank');
+ try{
+  const r=await fetch('pdfs-b64/'+id+'.txt');
+  if(!r.ok)throw new Error(r.status);
+  const b64=(await r.text()).trim();
+  const bin=atob(b64),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  if(win)win.location=url;
+  else{const a=document.createElement('a');a.href=url;a.download='haraayon-'+(it?it.issue:id)+'.pdf';a.click()}
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch(e){
+  console.warn('pdf decode failed, falling back to direct file',e);
+  if(win&&it)win.location=it.pdf;
+  else if(it)location.href=it.pdf;
+ }
+}
 function card(it,i=0){
  const snippet=(it.article?.[0]?.paragraphs?.[0]||it.subtitle||'').slice(0,180);
  return `<article class="card" style="animation-delay:${Math.min(i*40,400)}ms">
@@ -34,7 +53,7 @@ function card(it,i=0){
   <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3><p>${esc(snippet)}</p>
    <div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
-   <a class="btn ghost" href="${it.pdf}" target="_blank" rel="noopener">PDF להדפסה</a>
+   <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF להדפסה</button>
    <button class="iconbtn ${favs.has(it.id)?'on':''}" title="מועדפים" onclick="toggleFav('${it.id}')">★</button>
    <button class="iconbtn ${liked(it.id)?'on':''}" title="לייק" onclick="toggleLike('${it.id}')">♥</button></div></article>`;
 }
@@ -106,7 +125,7 @@ function reader(id){
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
  <div class="ornament">✦ ✦ ✦</div>
  <div class="reader-actions">
-  <a class="btn burg" href="${it.pdf}" target="_blank" rel="noopener">הורדת PDF מקורי להדפסה</a>
+  <button class="btn burg" onclick="downloadPdf('${it.id}')">הורדת PDF מקורי להדפסה</button>
   <button class="btn ghost" onclick="window.print()">הדפסת הטקסט</button>
   <button class="btn ghost" onclick="shareIssue('${it.id}')">שיתוף</button>
   <button class="btn ghost" onclick="toggleFav('${it.id}')">${favs.has(it.id)?'★ במועדפים':'☆ הוספה למועדפים'}</button>
