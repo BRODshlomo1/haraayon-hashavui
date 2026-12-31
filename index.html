@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>הרעיון השבועי — ארכיון העלונים</title>
 <meta name="description" content="ארכיון עלוני הרעיון השבועי בדרכי החסידות מאת הרב דוד טייכטל: קריאה, חיפוש והדפסה.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="הרעיון השבועי — ארכיון העלונים">
+<meta property="og:title" content="הרעיון השבועי — ארכיון העלונים">
+<meta property="og:description" content="כל עלוני הרעיון השבועי במקום אחד: קריאה לפי מדורים, חיפוש לפי פרשה, נושא או מילה, והדפסת הקובץ המקורי.">
+<meta property="og:url" content="https://brodshlomo1.github.io/haraayon-hashavui/">
+<meta property="og:locale" content="he_IL">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#5b1220">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@300;400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -12,7 +21,8 @@
 <body>
 <header class="topbar">
   <a class="brand" href="#/"><span class="brand-mark">הרעיון</span><span class="brand-sub">השבועי · ארכיון העלונים</span></a>
-  <nav>
+  <button id="menuBtn" aria-label="תפריט" aria-expanded="false">☰</button>
+  <nav id="mainNav">
     <a href="#/">בית</a><a href="#/all">כל העלונים</a><a href="#/stories">סיפורים</a>
     <a href="#/pitgamim">פתגמי המלך</a><a href="#/timeline">ציר זמן</a><a href="#/favorites">מועדפים</a><a href="#/settings">הגדרות</a>
   </nav>
@@ -28,6 +38,13 @@
   <div class="foot-logo">הרעיון השבועי</div>
   <p>עלון שבועי בדרכי החסידות · מהנלמד בכולל תפארת מנחם – ליובאוויטש נוף הגליל<br>ע"י הרב דוד טייכטל, רב בית הכנסת ובית המדרש תפארת מנחם – חב"ד נוף הגליל</p>
 </footer>
+<nav id="bottomBar" aria-label="ניווט מהיר">
+  <a href="#/" data-nav="home"><span>⌂</span>בית</a>
+  <a href="#/all" data-nav="search"><span>⌕</span>חיפוש</a>
+  <a href="#/favorites" data-nav="favorites"><span>★</span>מועדפים</a>
+  <a href="#/settings" data-nav="settings"><span>⚙</span>הגדרות</a>
+</nav>
+<button id="exitClean" hidden>יציאה ממצב קריאה ✕</button>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>
