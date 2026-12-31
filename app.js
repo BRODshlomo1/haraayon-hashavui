@@ -655,12 +655,12 @@ async function reader(id){
   ${cat.tags&&cat.tags.length?`<div class="tags reader-tags">${cat.tags.filter(t=>t!=='שבת'&&t!=='הרבי').map(t=>`<button type="button" class="tag" data-tag="${esc(t)}" onclick="goTag(this.dataset.tag)" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
   <p class="finish-line" id="finishLine" hidden>✓ סיימתם את גיליון ${cat.issue}</p>
   ${sameParsha.length||related.length?`<div class="related">
-  ${sameParsha.length?`<h3>פרשת ${esc(cat.parsha)} בשנים אחרות</h3>${sameParsha.map(x=>`<a class="rel-card" href="#/issue/${x.id}">${x.cover?`<span data-cover="${x.id}"></span>`:''}<span>גיליון ${x.issue} · ${esc(x.year)}<br><b>${esc(x.shortTitle||x.title)}</b></span></a>`).join('')}`:''}
-  ${related.length?`<h3>עלונים קשורים</h3>${related.map(x=>`<a class="rel-card" href="#/issue/${x.id}">${x.cover?`<span data-cover="${x.id}"></span>`:''}<span>גיליון ${x.issue} · ${esc(issueLabel(x))}<br><b>${esc(x.shortTitle||x.title)}</b></span></a>`).join('')}`:''}
+  ${sameParsha.length?`<h3>פרשת ${esc(cat.parsha)} בשנים אחרות</h3>${sameParsha.map(x=>`<a class="rel-card" href="#/issue/${x.id}">${x.cover?`<span data-cover="${x.id}"></span>`:''}<span>גיליון ${x.issue} · ${esc(x.hebrewDate||'')} ${esc(x.year)}<br><b>${esc(x.shortTitle||x.title)}</b></span></a>`).join('')}`:''}
+  ${related.length?`<h3>עלונים קשורים</h3>${related.map(x=>`<a class="rel-card" href="#/issue/${x.id}">${x.cover?`<span data-cover="${x.id}"></span>`:''}<span>גיליון ${x.issue} · ${esc(issueLabel(x))} · ${esc(x.hebrewDate||'')} ${esc(x.year||'')}<br><b>${esc(x.shortTitle||x.title)}</b></span></a>`).join('')}`:''}
  </div>`:''}
  <div class="prevnext">
-  ${prev?`<a href="#/issue/${prev.id}"><small>העלון הקודם · גיליון ${prev.issue}</small>${esc(issueLabel(prev))} — ${esc(prev.shortTitle||prev.title)}</a>`:'<span></span>'}
-  ${next?`<a href="#/issue/${next.id}" style="text-align:left"><small>העלון הבא · גיליון ${next.issue}</small>${esc(issueLabel(next))} — ${esc(next.shortTitle||next.title)}</a>`:'<span></span>'}
+  ${prev?`<a class="pn-card" href="#/issue/${prev.id}">${prev.cover?`<span data-cover="${prev.id}"></span>`:''}<span><small>→ העלון הקודם · גיליון ${prev.issue} · ${esc(prev.hebrewDate||'')} ${esc(prev.year||'')}</small><b>${esc(issueLabel(prev))}</b><em>${esc(prev.shortTitle||prev.title)}</em></span></a>`:'<span></span>'}
+  ${next?`<a class="pn-card" href="#/issue/${next.id}">${next.cover?`<span data-cover="${next.id}"></span>`:''}<span><small>העלון הבא · גיליון ${next.issue} · ${esc(next.hebrewDate||'')} ${esc(next.year||'')} ←</small><b>${esc(issueLabel(next))}</b><em>${esc(next.shortTitle||next.title)}</em></span></a>`:'<span></span>'}
  </div>
  ${remote?`<section class="comments"><h2>תגובות</h2>
   <div id="clist">${(comments[id]||[]).map(c=>`<div class="comment"><b>${esc(c.name||'אורח')}</b> <time>${new Date(c.created_at).toLocaleDateString('he-IL')}</time><div>${esc(c.body)}</div></div>`).join('')||'<p class="sub">עדיין אין תגובות. היו הראשונים.</p>'}</div>
