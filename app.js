@@ -411,6 +411,179 @@ function renderList(){
  const r=filtered();
  const q=filters.q.trim(),parsed=(q&&!/^\d+$/.test(q))?parseQuery(q):null;
  const page=isHome?r:r.slice(0,shownCount);
+ el.innerHTML=r.length?`<p class="sub">${q?`נמצאו ${r.length} עלונים עבור „${esc(q)}”`:`נמצאו ${r.length} עלונים`}</p><div class="grid">${page.map((it,i)=>card(it,i,parsed?searchSnippets(it,parsed):null)).join('')}</div>${page.length<r.length?`<div style="text-align:center;margin-top:22px"><button class="btn" onclick="shownCount+=24;renderList()">הצגת עוד עלונים (${r.length-page.length} נוספים)</button></div>`:''}`
+  :`<div class="empty">לא נמצאו עלונים לפי החיפוש הזה.<br><button class="btn" onclick="clearSearch()">ניקוי החיפוש</button></div>`;
+ observeCovers();
+}
+function hebrewNumeral(n){
+ const ones=['','א','ב','ג','ד','ה','ו','ז','ח','ט'],tens=['','י','כ','ל'];
+ if(n===15)return 'ט״ו'; if(n===16)return 'ט״ז';
+ const t=tens[Math.floor(n/10)],o=ones[n%10];
+ if(!o)return t+'׳'; if(!t)return o+'׳'; return t+'״'+o;
+}
+function nextShabbat(){
+ const d=new Date(); d.setHours(12,0,0,0);
+ d.setDate(d.getDate()+((6-d.getDay()+7)%7||7));
+ let heb=''; try{const parts=new Intl.DateTimeFormat('he-u-ca-hebrew',{day:'numeric',month:'long'}).formatToParts(d);
+  const day=+parts.find(x=>x.type==='day').value,month=parts.find(x=>x.type==='month').value;
+  heb=hebrewNumeral(day)+' '+month}catch(_){}
+ const iso=d.toISOString().slice(0,10);
+ const match=DATA.find(x=>x.gregorianDate===iso);
+ return {date:d,heb,iso,match};
+}
+function home(){
+ const latest=DATA[DATA.length-1], years=uniq('year'), ns=nextShabbat();
+ const shabbatIssue=ns.match||latest;
+ app.innerHTML=`
+ <section class="hero"><div class="kicker">עלון שבועי בדרכי החסידות</div>
+  <h1>הרעיון השבועי</h1>
+  <p>כל העלונים במקום אחד: לקרוא בנחת לפי מדורים, לחפש לפי פרשה, נושא או מילה, ולהדפיס את הקובץ המקורי.</p>
+  <button class="btn ghost" onclick="randomIssue()">עלון אקראי</button>
+  <a class="btn ghost" href="#/all">לחיפוש בארכיון</a></section>
+ <nav class="quick-links" aria-label="מדורים">
+  <a href="#/all">⌕ חיפוש</a><a href="#/stories">✦ סיפורים</a><a href="#/pitgamim">♛ פתגמי המלך</a><a href="#/sources">❦ מקורות</a><a href="#/timeline">◷ ציר זמן</a><a href="#/booklet">▤ חוברת</a><a href="#/about">ⓘ אודות</a>
+ </nav>
+ <section class="shabbat-card">
+  ${shabbatIssue.cover?`<a class="shabbat-cover" data-cover="${shabbatIssue.id}" href="#/issue/${shabbatIssue.id}" aria-label="חזית העלון לשבת הקרובה"></a>`:''}
+  <div class="shabbat-body">
+   <div class="kicker">העלון לשבת הקרובה</div>
+   <h2>${esc(shabbatIssue.parsha?('פרשת '+shabbatIssue.parsha):(shabbatIssue.holidays[0]||''))} · ${esc(shabbatIssue.hebrewDate||ns.heb)} ${esc(shabbatIssue.year||'')}</h2>
+   <h3>${esc(shabbatIssue.title||'')}</h3>
+   <div class="card-summary"><div class="sum-title">תקציר</div>${summaryPartsHtml(shabbatIssue)}<div class="ai-note">נוצר באמצעות AI</div></div>
+   <a class="btn burg" href="#/issue/${shabbatIssue.id}">לקריאת העלון</a>
+  </div>
+ </section>
+ <div class="stats">
+  <div class="stat"><b>${DATA.length}</b><span>עלונים</span></div>
+  <div class="stat"><b>${DATA[0].issue}–${latest.issue}</b><span>גיליונות</span></div>
+  <div class="stat"><b>${years.length}</b><span>שנים</span></div>
+  <div class="stat"><b>${DATA.filter(x=>x.storyCard).length}</b><span>סיפורים</span></div>
+  <div class="stat"><b>${DATA.filter(x=>x.pitgamCard).length}</b><span>פתגמי המלך</span></div></div>
+ <div id="latest"><h2 class="section">האחרונים שיצאו</h2><p class="sub">מהגיליונות החדשים ביותר בארכיון · <a href="#/all" style="text-decoration:underline">לכל העלונים</a></p>
+ <div class="grid">${[...DATA].reverse().slice(0,6).map(card).join('')}</div></div>`;
+ observeCovers();
+}
+function all(){app.innerHTML=`<h2 class="section">חיפוש</h2><p class="sub">סינון לפי שנה, חומש, פרשה, מועד ונושא — או חיפוש חופשי בכל הטקסט</p>${searchBar()}<div id="list"></div>`;renderList()}
+function paras(ps){return ps.map(p=>`<p>${esc(p)}</p>`).join('')}
+async function reader(id){
+ const idx=DATA.findIndex(x=>x.id===id),cat=DATA[idx];
+ if(!cat){app.innerHTML='<div class="empty">העלון לא נמצא</div>';return}
+ app.innerHTML='<div class="loading">טוען עלון…</div>';
+ let it; try{it=await loadIssue(id)}catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את העלון.</div>';return}
+ if(!location.hash.startsWith('#/issue/'))return;
+ const prev=DATA[idx-1],next=DATA[idx+1];
+ const heads=[...it.article,...it.pitgam,...it.story].map(x=>x.heading).filter(Boolean);
+ let hid=0;
+ const secHtml=(secs,boxTitle)=>secs.map(sec=>{
+  const h=sec.heading?`<h${boxTitle?3:2} id="sec-${hid++}">${esc(sec.heading)}</h${boxTitle?3:2}>`:'';
+  const inner=h+paras(sec.paragraphs);
+  return boxTitle?`<div class="box"><span class="box-title">${boxTitle}</span>${inner}</div>`:inner;
+ }).join('');
+ const sameParsha=cat.parsha?DATA.filter(x=>x.parsha===cat.parsha&&x.id!==id):[];
+ const related=DATA.filter(x=>x.id!==id&&x.parsha!==cat.parsha)
+  .map(x=>({x,n:x.tags.filter(t=>cat.tags.includes(t)).length}))
+  .filter(r=>r.n>=2).sort((a,b)=>b.n-a.n).slice(0,4).map(r=>r.x);
+ const resumeAt=+localStorage.getItem('haraayon-pos-'+id)||0;
+ const reportUrl='https://github.com/BRODshlomo1/haraayon-hashavui/issues/new?title='+
+  encodeURIComponent('טעות בגיליון '+cat.issue)+'&body='+
+  encodeURIComponent('גיליון '+cat.issue+' ('+(cat.parsha||'')+'):\n\n');
+ app.innerHTML=`<article class="reader">
+ <p class="back-row"><button type="button" class="btn ghost" onclick="history.back()">→ חזרה</button></p>
+ <div class="reader-head"><div class="parsha">${esc(cat.parsha?('פרשת '+cat.parsha):(cat.holidays[0]||''))}</div>
+ <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}${cat.gregorianDate?' · '+esc(cat.gregorianDate.split('-').reverse().join('.')):''} · כ־${cat.readingMinutes} דקות קריאה</div></div>
+ <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
+ ${SET.showReaderSummary&&(it.summaryParts||it.summary)?`<div class="summary"><div class="sum-title">תקציר</div>${summaryPartsHtml({...cat,...it})}<div class="ai-note">נוצר באמצעות AI</div></div>`:''}
+ <div class="ornament">✦ ✦ ✦</div>
+ <nav class="float-actions" aria-label="פעולות בעלון">
+  <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')">⬇</button>
+  <button type="button" data-fav="${id}" data-fav-title="1" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')">★</button>
+  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')">⤴</button>
+  <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)">א−</button>
+  <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)">א+</button>
+  <a title="דווח על טעות" aria-label="דווח על טעות" href="${reportUrl}" target="_blank" rel="noopener">⚠</a>
+  ${remote?`<button type="button" data-like="${id}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥</button>`:''}
+ </nav>
+ ${resumeAt>600?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:'smooth'})">המשך מהמקום שעצרת ↓</button></p>`:''}
+ ${heads.length>1?`<details class="toc"><summary><b>תוכן העניינים</b></summary><ol>${heads.map((h,i)=>`<li><a href="javascript:void(0)" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:'smooth'})">${esc(h)}</a></li>`).join('')}</ol></details>`:''}
+ ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
+ <div class="paper" id="paper">
+  ${secHtml(it.article)}
+  ${secHtml(it.pitgam,'פתגם המלך')}
+  ${secHtml(it.story,'הסיפור השבועי')}
+  ${it.dedications.length?`<div class="dedication">${it.dedications.map(esc).join('<br>')}</div>`:''}
+ </div>
+  ${sameParsha.length||related.length?`<div class="related">
+  ${sameParsha.length?`<h3>פרשת ${esc(cat.parsha)} בשנים אחרות</h3>${sameParsha.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · ${esc(x.year)} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
+  ${related.length?`<h3>עלונים קשורים</h3>${related.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · פרשת ${esc(x.parsha||'')} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
+ </div>`:''}
+ <div class="prevnext">
+  ${prev?`<a href="#/issue/${prev.id}"><small>העלון הקודם · גיליון ${prev.issue}</small>${esc(prev.parsha||'')} — ${esc(prev.shortTitle||prev.title)}</a>`:'<span></span>'}
+  ${next?`<a href="#/issue/${next.id}" style="text-align:left"><small>העלון הבא · גיליון ${next.issue}</small>${esc(next.parsha||'')} — ${esc(next.shortTitle||next.title)}</a>`:'<span></span>'}
+ </div>
+ ${remote?`<section class="comments"><h2>תגובות</h2>
+  <div id="clist">${(comments[id]||[]).map(c=>`<div class="comment"><b>${esc(c.name||'אורח')}</b> <time>${new Date(c.created_at).toLocaleDateString('he-IL')}</time><div>${esc(c.body)}</div></div>`).join('')||'<p class="sub">עדיין אין תגובות. היו הראשונים.</p>'}</div>
+  <input id="cname" placeholder="השם שלכם (לא חובה)">
+  <textarea id="cbody" rows="3" placeholder="כתבו תגובה על העלון…"></textarea>
+  <button class="btn burg" onclick="addComment('${id}')">שליחת תגובה</button>
+ </section>`:''}
+ </article>`;
+ const hl=new URLSearchParams((location.hash.split('?')[1]||'')).get('hl');
+ if(hl)highlightInPaper(hl);
+}
+function highlightInPaper(q){
+ const paper=$('#paper');if(!paper)return;
+ const parsed=parseQuery(q);
+ const terms=[...parsed.phrases,...parsed.tokens.flatMap(tokenVariants)].filter(t=>t.length>=2);
+ const walker=document.createTreeWalker(paper,NodeFilter.SHOW_TEXT);
+ let node;
+ while(node=walker.nextNode()){
+  const n=norm(node.textContent);
+  for(const t of terms){
+   const i=wordPos(n,t);
+   if(i>=0){
+    const {map}=normWithMap(node.textContent);
+    const a=map[i]??i,b=map[Math.min(i+t.length,map.length-1)]??a+t.length;
+    const mark=document.createElement('mark');
+    const mid=node.splitText(a);mid.splitText(Math.max(1,b-a));
+    mark.textContent=mid.textContent;mid.replaceWith(mark);
+    mark.scrollIntoView({block:'center'});
+    return;
+   }
+  }
+ }
+}
+async function addComment(id){
+ const body=$('#cbody').value.trim(),name=$('#cname').value.trim()||'אורח';
+ if(!body)return;
+ const c={issue_id:id,name,body,created_at:new Date().toISOString()};
+ if(remote){try{await sb('comments',{method:'POST',body:JSON.stringify({issue_id:id,name,body})})}catch(e){alert('שליחת התגובה נכשלה');return}}
+ (comments[id]=comments[id]||[]).push(c);if(!remote)saveLocal();render();
+}
+function shareIssue(id){
+ const it=byId(id),url=location.href;
+ const text=`הרעיון השבועי · גיליון ${it.issue} · פרשת ${it.parsha||''} — ${it.title}`;
+ if(navigator.share)navigator.share({title:text,text,url});
+ else copyText(text+'\n'+url);
+}
+function randomIssue(){location.hash='#/issue/'+DATA[Math.floor(Math.random()*DATA.length)].id}
+let secFilter={q:'',year:'',parsha:''};
+function secBar(kind){
+ const years=filterVals('year'),parshas=filterVals('parsha');
+ return `<div class="searchbar">
+  <select onchange="secFilter.year=this.value;renderSecList('${kind}')">
+   <option value="">כל השנים</option>${years.map(y=>`<option ${secFilter.year===y?'selected':''}>${esc(y)}</option>`).join('')}</select>
+  <select onchange="secFilter.parsha=this.value;renderSecList('${kind}')">
+   <option value="">כל הפרשות</option>${parshas.map(y=>`<option ${secFilter.parsha===y?'selected':''}>${esc(y)}</option>`).join('')}</select>
+ </div><div id="secList"></div>`;
+}
+function renderSecList(kind){
+ const el=$('#secList');if(!el)return;
+ const key=kind==='story'?'storyCard':'pitgamCard';
+ const q=norm(secFilter.q);
+ const r=DATA.filter(x=>x[key]&&(x[key].opening||x[key].heading))
+  .filter(x=>!secFilter.year||x.year===secFilter.year)
+  .filter(x=>!secFilter.parsha||x.parsha===secFilter.parsha)
+  .filter(x=>!q||norm(x[key].heading+' '+x[key].opening+' '+x.parsha).includes(q));
  el.innerHTML=r.length?`<p class="sub">${r.length} תוצאות</p><div class="clean-list">${r.map(it=>{
   const c=it[key],label=kind==='story'?'הסיפור השבועי':'פתגם המלך';
   const txt=(c.heading?c.heading+'\n':'')+c.opening+'\n— הרעיון השבועי, גיליון '+it.issue;
@@ -444,11 +617,7 @@ let favSort='new';
 function favorites(){
  let r=DATA.filter(x=>favs.has(x.id));
  if(favSort==='new')r=[...r].reverse();
- app.innerHTML=`<h2 class="section">המועדפים שלי</h2>
- ${r.length?`<div class="searchbar"><select aria-label="מיון מועדפים" onchange="favSort=this.value;render(true)">
-  <option value="new" ${favSort==='new'?'selected':''}>מהחדש לישן</option>
-  <option value="old" ${favSort==='old'?'selected':''}>מהישן לחדש</option></select></div>
- <div class="grid">${r.map(card).join('')}</div>`:'<div class="empty">עדיין לא סימנתם עלונים במועדפים. לחצו „הוסף למועדפים” על עלון כדי לשמור אותו כאן.</div>'}`;
+ app.innerHTML=`<h2 class="section">המועדפים שלי</h2>${r.length?`<div class="searchbar"><select aria-label="מיון מועדפים" onchange="favSort=this.value;render(true)"><option value="new" ${favSort==='new'?'selected':''}>מהחדש לישן</option><option value="old" ${favSort==='old'?'selected':''}>מהישן לחדש</option></select></div><div class="grid">${r.map(card).join('')}</div>`:'<div class="empty">עדיין לא סימנתם עלונים במועדפים. לחצו „הוסף למועדפים” על עלון כדי לשמור אותו כאן.</div>'}`;
 }
 
 function settingsPage(){
@@ -513,11 +682,9 @@ async function sourcesPage(){
   const q='',t=$('#srcType').value;
   const r=SOURCES.filter(x=>(!t||x.type===t)&&(!q||norm(x.label+' '+x.context).includes(q))).slice(0,200);
   $('#srcResults').innerHTML=`<p class="sub">${r.length} אזכורים</p><div class="clean-list">${r.map(x=>`
-   <article class="clean-card"><h3><b>${esc(x.type)}</b> · ${esc(x.label)}</h3>
+   <a class="clean-card" href="#/issue/${x.id}"><h3>${esc(x.label)}</h3>
    <p>${esc(x.context)}</p>
-   <span class="clean-meta">גיליון ${x.issue}${x.parsha?' · פרשת '+esc(x.parsha):''}</span>
-   <div class="mini-actions"><a class="btn ghost" href="#/issue/${x.id}">לגיליון</a>
-   <button type="button" class="btn ghost" data-copy="${esc(x.label+' — גיליון '+x.issue)}" onclick="copyText(this.dataset.copy)">העתקת מראה מקום</button></div></article>`).join('')}</div>`;
+   <span class="clean-meta">${esc(x.type)} · גיליון ${x.issue}${x.parsha?' · פרשת '+esc(x.parsha):''}</span></a>`).join('')}</div>`;
  };
  $('#srcType').onchange=draw;draw();
 }
@@ -527,10 +694,7 @@ function bookletPage(){
  <p class="sub">בחרו עלונים, ואז הדפיסו את כולם כחוברת אחת (או שמרו כ־PDF מהדפדפן). נבחרו ${sel.length}.</p>
  ${sel.length?`<p><button class="btn burg" onclick="printBooklet()">הדפסת החוברת (${sel.length} עלונים)</button>
  <button class="btn ghost" onclick="booklet.clear();localStorage.setItem('haraayon-booklet','[]');render()">ניקוי הבחירה</button></p>
- <div class="booklet-order">${sel.map((it,i)=>`<div class="booklet-row"><span>${i+1}. גיליון ${it.issue} · פרשת ${esc(it.parsha||'')}</span>
-  <button type="button" class="btn ghost" aria-label="העלאה" onclick="moveBooklet('${it.id}',-1)">↑</button>
-  <button type="button" class="btn ghost" aria-label="הורדה" onclick="moveBooklet('${it.id}',1)">↓</button>
-  <button type="button" class="btn ghost" onclick="booklet.delete('${it.id}');localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));render()">הסרה</button></div>`).join('')}</div>`:''}
+ <div class="booklet-order">${sel.map((it,i)=>`<div class="booklet-row"><span>${i+1}. גיליון ${it.issue} · פרשת ${esc(it.parsha||'')}</span><button type="button" class="btn ghost" aria-label="העלאה" onclick="moveBooklet('${it.id}',-1)">↑</button><button type="button" class="btn ghost" aria-label="הורדה" onclick="moveBooklet('${it.id}',1)">↓</button><button type="button" class="btn ghost" onclick="booklet.delete('${it.id}');localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));render()">הסרה</button></div>`).join('')}</div>`:''}
  <div class="booklet-pick">${[...DATA].reverse().map(it=>`
   <label><input type="checkbox" ${booklet.has(it.id)?'checked':''}
    onchange="this.checked?booklet.add('${it.id}'):booklet.delete('${it.id}');localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));render()">
