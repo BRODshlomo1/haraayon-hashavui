@@ -1,0 +1,83 @@
+# בדיקת תקינות לארכיון „הרעיון השבועי”.
+# להעלאה למאגר כ־.github/workflows/ci-validate.yml
+# בודק: data.json תקין, אין כפילויות מזהה/גיליון,
+# ולכל עלון קיימים קבצי pdfs-b64 ו־covers-b64 שמתפענחים כראוי.
+# עובד גם כשהאתר בשורש המאגר וגם כשהוא תחת site/.
+name: Validate archive
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate data.json and issue files
+        run: |
+          python3 - <<'PY'
+          import base64, json, sys
+          from collections import Counter
+          from pathlib import Path
+
+          root = Path('.')
+          site = root if (root / 'data.json').exists() else root / 'site'
+          data_path = site / 'data.json'
+          errors = []
+
+          if not data_path.exists():
+              print(f'::error::data.json not found (looked in {root} and {root}/site)')
+              sys.exit(1)
+          try:
+              data = json.loads(data_path.read_text(encoding='utf-8'))
+          except Exception as e:
+              print(f'::error::data.json is not valid JSON: {e}')
+              sys.exit(1)
+          if not isinstance(data, list):
+              print('::error::data.json must be a JSON list of issues')
+              sys.exit(1)
+          print(f'{len(data)} issues in {data_path}')
+
+          for field in ('id', 'issue'):
+              dup = [k for k, n in Counter(x.get(field) for x in data).items()
+                     if k is not None and n > 1]
+              for k in dup:
+                  who = ', '.join(str(x.get('id')) for x in data if x.get(field) == k)
+                  errors.append(f'duplicate {field}: {k} ({who})')
+
+          for x in data:
+              issue_id = x.get('id')
+              if not issue_id:
+                  errors.append(f'issue without id: {x.get("issue")}')
+                  continue
+              for sub, magic, kind in (
+                      ('pdfs-b64', b'%PDF', 'PDF'),
+                      ('covers-b64', None, 'WebP cover')):
+                  p = site / sub / f'{issue_id}.txt'
+                  if not p.exists():
+                      errors.append(f'{issue_id}: missing {p}')
+                      continue
+                  try:
+                      raw = base64.b64decode(
+                          p.read_text(encoding='ascii').strip(), validate=True)
+                  except Exception:
+                      errors.append(f'{issue_id}: {p} is not valid base64')
+                      continue
+                  if magic and not raw.startswith(magic):
+                      errors.append(f'{issue_id}: {p} does not decode to a {kind}')
+                  if sub == 'covers-b64' and not (
+                          raw[:4] == b'RIFF' and raw[8:12] == b'WEBP'):
+                      errors.append(f'{issue_id}: {p} does not decode to a {kind}')
+
+          if errors:
+              for e in errors:
+                  print(f'::error::{e}')
+              print(f'FAILED: {len(errors)} problem(s)')
+              sys.exit(1)
+          print('OK: data.json valid, no duplicates, all issue files present')
+          PY
