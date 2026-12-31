@@ -110,6 +110,7 @@ function applySettings(){
  document.body.classList.toggle('compact',SET.density==='compact');
  document.body.classList.toggle('spacious',SET.density==='spacious');
  document.body.classList.toggle('bg-white',SET.bg==='white');
+ document.body.classList.toggle('bg-darkpaper',SET.bg==='darkpaper');
  document.body.classList.toggle('reduce-motion',!!SET.reduceMotion);
  document.documentElement.style.setProperty('--orange',SET.accent==='burgundy'?'#a8324a':SET.accent==='gold'?'#c9962e':'#e8913a');
  document.documentElement.style.setProperty('--orange-text',SET.accent==='burgundy'?'#a8324a':SET.accent==='gold'?'#8a6414':'#9c560e');
@@ -632,7 +633,6 @@ async function reader(id){
    <div class="rp-track">${doors.map(([l,k])=>`<span class="rp-seg" data-seg="${k}"><i></i><small>${l}</small></span>`).join('')}</div>
    <div class="rp-label" id="rpLabel">התחלתם לקרוא</div></div>`})()}
  <div class="ornament">✦ ✦ ✦</div>
- <button type="button" class="fab" aria-expanded="false" aria-label="פעולות בעלון" onclick="const n=this.nextElementSibling;n.classList.toggle('open');this.setAttribute('aria-expanded',n.classList.contains('open'))">⋯<small>פעולות</small></button>
  <nav class="float-actions" aria-label="פעולות בעלון">
   <button type="button" title="PDF" aria-label="PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>PDF</small></button>
   <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
@@ -714,6 +714,13 @@ function shareIssue(id){
  const text='„'+hookOf(it)+'”\n'+issueLabel(it)+' · גיליון '+it.issue+' — '+it.title+'\nהרעיון השבועי';
  if(navigator.share)navigator.share({title:it.title,text,url}).catch(()=>{});
  else copyText(text+'\n'+url);
+}
+function cycleBg(){
+ const order=['cream','white','darkpaper'];
+ const cur=SET.bg==='darkpaper'?'darkpaper':SET.bg==='white'?'white':'cream';
+ const next=order[(order.indexOf(cur)+1)%order.length];
+ setSetting('bg',next);
+ toast(next==='cream'?'רקע דף':next==='white'?'רקע לבן':'רקע כהה');
 }
 function reportIssue(id){
  const it=byId(id);if(!it)return;
