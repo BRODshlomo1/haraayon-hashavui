@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s), app=$('#app');
 let DATA=[], likes={}, comments={}, favs=new Set(JSON.parse(localStorage.getItem('haraayon-favs')||'[]'));
 const cfg=window.HARAAYON_CONFIG||{}, remote=!!(cfg.supabaseUrl&&cfg.supabaseAnonKey);
 const clientId=localStorage.getItem('haraayon-client')||(()=>{const id=Math.random().toString(36).slice(2);localStorage.setItem('haraayon-client',id);return id})();
-const esc=s=>(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s&&typeof s==='object'?(s.html||s.text||s.label||s.heading||''):s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const srcLabel=s=>s.map(x=>x==='email'?'מייל':'דרייב').join(' + ');
 function saveLocal(){localStorage.setItem('haraayon-likes',JSON.stringify(likes));localStorage.setItem('haraayon-comments',JSON.stringify(comments));localStorage.setItem('haraayon-favs',JSON.stringify([...favs]))}
 async function sb(path,opts={}){const r=await fetch(cfg.supabaseUrl+'/rest/v1/'+path,{...opts,headers:{apikey:cfg.supabaseAnonKey,Authorization:'Bearer '+cfg.supabaseAnonKey,'Content-Type':'application/json',...(opts.headers||{})}});if(!r.ok)throw new Error(r.status);return r.status===204?null:r.json()}
@@ -243,7 +243,7 @@ function card(it,i=0,snips=null){
   <div class="card-top"><span class="issue">גיליון ${it.issue??''}</span>
    <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
    <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}</div></div>
-  <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(s=>`<p class="snip">${s}</p>`).join(''):(SET.showSummary?`<p class="card-summary"><b>תקציר (נוצר ב־AI):</b> ${esc(snippet)}</p>`:'')}
+  <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(s=>`<p class="snip">${typeof s==='object'?(s.html||esc(s.text||'')):s}</p>`).join(''):(SET.showSummary?`<p class="card-summary"><b>תקציר (נוצר ב־AI):</b> ${esc(snippet)}</p>`:'')}
    <div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
    <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF להדפסה</button>
@@ -521,5 +521,5 @@ addEventListener('touchend',e=>{
  const target=dx<0?DATA[idx+1]:DATA[idx-1];
  if(target)location.hash='#/issue/'+target.id;
 },{passive:true});
-(async()=>{try{DATA=await(await fetch('data.json')).json();await loadSocial();render()}
+(async()=>{try{DATA=await(await fetch('data.json?v=20261231b')).json();await loadSocial();render()}
 catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את נתוני העלונים.</div>'}})();
