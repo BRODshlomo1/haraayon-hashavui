@@ -48,7 +48,8 @@ function updateLikeButtons(id){
 function toggleFav(id){favs.has(id)?favs.delete(id):favs.add(id);saveLocal();
  document.querySelectorAll(`[data-fav="${id}"]`).forEach(b=>{
   b.classList.toggle('on',favs.has(id));
-  if(b.dataset.favLabel)b.textContent=favs.has(id)?'★ במועדפים':'☆ הוספה למועדפים';
+  if(b.dataset.favTitle){b.title=favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים';b.setAttribute('aria-label',b.title)}
+  if(b.dataset.favLabel)b.textContent=favs.has(id)?'★ הסר מהמועדפים':'☆ הוסף למועדפים';
  });
  if(location.hash==='#/favorites')render(true);
 }
@@ -440,12 +441,12 @@ function home(){
 }
 function all(){app.innerHTML=`<h2 class="section">כל העלונים</h2><p class="sub">סינון לפי שנה, חומש, פרשה, מועד ונושא — או חיפוש חופשי בכל הטקסט</p>${searchBar()}<div id="list"></div>`;renderList()}
 function paras(ps){return ps.map(p=>`<p>${esc(p)}</p>`).join('')}
-async function reader(id,shabbatMode=false){
+async function reader(id){
  const idx=DATA.findIndex(x=>x.id===id),cat=DATA[idx];
  if(!cat){app.innerHTML='<div class="empty">העלון לא נמצא</div>';return}
  app.innerHTML='<div class="loading">טוען עלון…</div>';
  let it; try{it=await loadIssue(id)}catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את העלון.</div>';return}
- if(!location.hash.startsWith('#/issue/')&&!location.hash.startsWith('#/shabbat/'))return;
+ if(!location.hash.startsWith('#/issue/'))return;
  const prev=DATA[idx-1],next=DATA[idx+1];
  const heads=[...it.article,...it.pitgam,...it.story].map(x=>x.heading).filter(Boolean);
  let hid=0;
@@ -466,20 +467,27 @@ async function reader(id,shabbatMode=false){
  <div class="reader-head"><div class="parsha">${esc(cat.parsha?('פרשת '+cat.parsha):(cat.holidays[0]||''))}</div>
  <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}${cat.gregorianDate?' · '+esc(cat.gregorianDate.split('-').reverse().join('.')):''} · כ־${cat.readingMinutes} דקות קריאה</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
- ${SET.showReaderSummary&&!shabbatMode&&(it.summaryParts||it.summary)?`<div class="summary"><div class="sum-title">תקציר</div>${summaryPartsHtml({...cat,...it})}<div class="ai-note">נוצר באמצעות AI</div></div>`:''}
+ ${SET.showReaderSummary&&(it.summaryParts||it.summary)?`<div class="summary"><div class="sum-title">תקציר</div>${summaryPartsHtml({...cat,...it})}<div class="ai-note">נוצר באמצעות AI</div></div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
- ${shabbatMode?'':`<div class="reader-actions">
+ <div class="reader-actions">
   <button class="btn burg" onclick="downloadPdf('${id}')">PDF מקורי להדפסה</button>
-  <a class="btn ghost" href="#/shabbat/${id}">קריאה לשבת</a>
-  <button class="btn ghost" onclick="setClean(true)">קריאה נקייה</button>
   <button class="btn ghost" aria-label="הקטנת טקסט" onclick="bumpFont(-1)">א−</button>
   <button class="btn ghost" aria-label="הגדלת טקסט" onclick="bumpFont(1)">א+</button>
   <button class="btn ghost" onclick="shareIssue('${id}')">שיתוף</button>
-  <button class="btn ghost" data-fav="${id}" data-fav-label="1" onclick="toggleFav('${id}')">${favs.has(id)?'★ במועדפים':'☆ מועדפים'}</button>
+  <button class="btn ghost" data-fav="${id}" data-fav-label="1" onclick="toggleFav('${id}')">${favs.has(id)?'★ הסר מהמועדפים':'☆ הוסף למועדפים'}</button>
   <a class="btn ghost" href="${reportUrl}" target="_blank" rel="noopener">דווח על טעות</a>
   ${remote?`<button class="btn" data-like="${id}" data-like-label="1" onclick="toggleLike('${id}')">${liked(id)?'♥':'♡'} ${likeCount(id)} לייקים</button>`:''}</div>
+ <nav class="float-actions" aria-label="פעולות בעלון">
+  <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')">⬇</button>
+  <button type="button" data-fav="${id}" data-fav-title="1" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')">★</button>
+  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')">⤴</button>
+  <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)">א−</button>
+  <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)">א+</button>
+  <a title="דווח על טעות" aria-label="דווח על טעות" href="${reportUrl}" target="_blank" rel="noopener">⚠</a>
+  ${remote?`<button type="button" data-like="${id}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥</button>`:''}
+ </nav>
  ${resumeAt>600?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:'smooth'})">המשך מהמקום שעצרת ↓</button></p>`:''}
- ${heads.length>1?`<nav class="toc"><b>תוכן העניינים</b><ol>${heads.map((h,i)=>`<li><a href="javascript:void(0)" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:'smooth'})">${esc(h)}</a></li>`).join('')}</ol></nav>`:''}`}
+ ${heads.length>1?`<nav class="toc"><b>תוכן העניינים</b><ol>${heads.map((h,i)=>`<li><a href="javascript:void(0)" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:'smooth'})">${esc(h)}</a></li>`).join('')}</ol></nav>`:''}
  ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
  <div class="paper" id="paper">
   ${secHtml(it.article)}
@@ -487,8 +495,7 @@ async function reader(id,shabbatMode=false){
   ${secHtml(it.story,'הסיפור השבועי')}
   ${it.dedications.length?`<div class="dedication">${it.dedications.map(esc).join('<br>')}</div>`:''}
  </div>
- ${shabbatMode?'<p class="sub" style="text-align:center;margin-top:18px">שבת שלום</p>':`
- ${sameParsha.length||related.length?`<div class="related">
+  ${sameParsha.length||related.length?`<div class="related">
   ${sameParsha.length?`<h3>פרשת ${esc(cat.parsha)} בשנים אחרות</h3>${sameParsha.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · ${esc(x.year)} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
   ${related.length?`<h3>עלונים קשורים</h3>${related.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · פרשת ${esc(x.parsha||'')} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
  </div>`:''}
@@ -501,9 +508,8 @@ async function reader(id,shabbatMode=false){
   <input id="cname" placeholder="השם שלכם (לא חובה)">
   <textarea id="cbody" rows="3" placeholder="כתבו תגובה על העלון…"></textarea>
   <button class="btn burg" onclick="addComment('${id}')">שליחת תגובה</button>
- </section>`:''}`}
+ </section>`:''}
  </article>`;
- document.body.classList.toggle('shabbat',shabbatMode);
  const hl=new URLSearchParams((location.hash.split('?')[1]||'')).get('hl');
  if(hl)highlightInPaper(hl);
 }
@@ -812,7 +818,6 @@ const scrollByHash={};let lastHash=null;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 function render(preserve){
  const h=location.hash||'#/';
- document.body.classList.toggle('shabbat',h.startsWith('#/shabbat/'));
  if(lastHash!==null)scrollByHash[lastHash]=scrollY;
  if(h.startsWith('#/issue/')&&lastHash&&lastHash.startsWith('#/issue/')===false){}
  const prevIssue=(lastHash||'').match(/^#\/issue\/([^?]+)/);
@@ -822,7 +827,7 @@ function render(preserve){
  const draftName=$('#cname')?.value,draftBody=$('#cbody')?.value;
  readUrlState();
  if(h.startsWith('#/issue/'))reader(h.slice(8).split('?')[0]);
- else if(h.startsWith('#/shabbat/'))reader(h.slice(10).split('?')[0],true);
+ else if(h.startsWith('#/shabbat/'))location.hash='#/issue/'+h.slice(10);
  else if(h.startsWith('#/all'))all();
  else if(h==='#/missing')missingPage();
  else if(h==='#/about')aboutPage();
@@ -837,8 +842,8 @@ function render(preserve){
  else home();
  observeCovers();
  if(draftBody!==undefined&&$('#cbody')){$('#cbody').value=draftBody;if($('#cname'))$('#cname').value=draftName||''}
- window.scrollTo(0,(h.startsWith('#/issue/')||h.startsWith('#/shabbat/'))&&!sameRoute?0:keepY);
- lastHash=h;updateProgress();markBottomNav();if(!h.startsWith('#/issue/'))setClean(false);
+ window.scrollTo(0,h.startsWith('#/issue/')&&!sameRoute?0:keepY);
+ lastHash=h;updateProgress();markBottomNav();
  const titles={'#/':'הרעיון השבועי — ארכיון העלונים','#/all':'כל העלונים — הרעיון השבועי','#/stories':'סיפורים — הרעיון השבועי','#/pitgamim':'פתגמי המלך — הרעיון השבועי','#/admin':'מנהל — הרעיון השבועי','#/about':'אודות — הרעיון השבועי'};
  document.title=titles[h.split('?')[0]]||'הרעיון השבועי — ארכיון העלונים';
 }
@@ -854,13 +859,7 @@ function updateProgress(){
  if(top)top.style.display=scrollY>600?'block':'none';
 }
 addEventListener('scroll',updateProgress,{passive:true});
-// ---- mobile: menu, bottom bar, clean reading, swipe, pinch ----
-function setClean(on){
- document.body.classList.toggle('clean',on);
- const b=$('#exitClean');if(b)b.hidden=!on;
-}
-$('#exitClean').onclick=()=>setClean(false);
-addEventListener('keydown',e=>{if(e.key==='Escape')setClean(false)});
+// ---- mobile: menu, bottom bar, swipe, pinch ----
 function bumpFont(d){SET.fs=Math.min(28,Math.max(15,SET.fs+d));applySettings()}
 const menuBtn=$('#menuBtn'),mainNav=$('#mainNav');
 menuBtn.onclick=()=>{
