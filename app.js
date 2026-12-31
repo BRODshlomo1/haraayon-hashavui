@@ -436,6 +436,9 @@ function home(){
   <p>כל העלונים במקום אחד: לקרוא בנחת לפי מדורים, לחפש לפי פרשה, נושא או מילה, ולהדפיס את הקובץ המקורי.</p>
   <button class="btn ghost" onclick="randomIssue()">עלון אקראי</button>
   <a class="btn ghost" href="#/all">לחיפוש בארכיון</a></section>
+ <nav class="quick-links" aria-label="מדורים">
+  <a href="#/all">⌕ חיפוש</a><a href="#/stories">✦ סיפורים</a><a href="#/pitgamim">♛ פתגמי המלך</a><a href="#/sources">❦ מקורות</a><a href="#/timeline">◷ ציר זמן</a><a href="#/booklet">▤ חוברת</a><a href="#/about">ⓘ אודות</a>
+ </nav>
  <section class="shabbat-card">
   ${shabbatIssue.cover?`<a class="shabbat-cover" data-cover="${shabbatIssue.id}" href="#/issue/${shabbatIssue.id}" aria-label="חזית העלון לשבת הקרובה"></a>`:''}
   <div class="shabbat-body">

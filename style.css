@@ -220,3 +220,9 @@ body.dark .shabbat-body h2{color:var(--orange2)}
 .shabbat-body h3{font-family:"Frank Ruhl Libre",serif;font-size:22px;margin:0 0 10px}
 .shabbat-body .btn{margin-top:14px}
 @media(max-width:640px){.shabbat-card{flex-direction:column;padding:16px;gap:14px}.shabbat-cover{flex:none;height:300px;min-height:0}}
+
+.quick-links{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.quick-links::-webkit-scrollbar{display:none}
+.quick-links a{flex:0 0 auto;border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:9px 16px;font-weight:700;font-size:15px;min-height:44px;display:flex;align-items:center}
+.quick-links a:hover{border-color:var(--orange);color:var(--burgundy2)}
+body.dark .quick-links a:hover{color:var(--orange2)}
