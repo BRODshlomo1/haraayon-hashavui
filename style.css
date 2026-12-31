@@ -205,9 +205,13 @@ body.spacious .card-body .sum-part{font-size:15.5px;line-height:1.7}
 
 .float-actions{position:fixed;inset-inline-end:10px;top:50%;transform:translateY(-50%);z-index:65;display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:999px;background:color-mix(in srgb,var(--paper) 72%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);opacity:.82;transition:opacity .2s}
 .float-actions:hover,.float-actions:focus-within{opacity:1}
-.float-actions button,.float-actions a{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:color-mix(in srgb,var(--paper) 88%,transparent);color:var(--ink);font-family:inherit;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.float-actions button,.float-actions a{min-width:52px;height:auto;padding:5px 4px;border-radius:14px;flex-direction:column;gap:0;line-height:1.15;border:1px solid var(--line);background:color-mix(in srgb,var(--paper) 88%,transparent);color:var(--ink);font-family:inherit;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none}
 .float-actions button.on{background:var(--orange);border-color:var(--orange);color:#3a0d16}
-@media(max-width:640px){.float-actions{inset-inline-end:6px;gap:5px;padding:5px}.float-actions button,.float-actions a{width:38px;height:38px;font-size:15px}}
+@media(max-width:640px){.float-actions{inset-inline-end:6px;gap:5px;padding:5px}.float-actions button,.float-actions a{min-width:50px;font-size:15px}}
+.float-actions small{font-size:10.5px;font-weight:600;color:var(--muted)}
+.clean-open{display:block}.clean-open:hover h3{text-decoration:underline}
+.sec-flash{outline:2px solid var(--orange);outline-offset:4px;scroll-margin-top:76px}
+.box{scroll-margin-top:76px}
 .sum-missing{color:var(--muted);font-size:13px!important;opacity:.8}
 
 .shabbat-card{display:flex;gap:20px;background:var(--card);border:1.5px solid var(--orange);border-radius:18px;padding:20px;margin:18px 0;box-shadow:var(--shadow)}

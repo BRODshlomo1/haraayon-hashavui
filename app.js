@@ -476,10 +476,10 @@ async function reader(id){
  const prev=DATA[idx-1],next=DATA[idx+1];
  const heads=[...it.article,...it.pitgam,...it.story].map(x=>x.heading).filter(Boolean);
  let hid=0;
- const secHtml=(secs,boxTitle)=>secs.map(sec=>{
+ const secHtml=(secs,boxTitle,anchor)=>secs.map((sec,si)=>{
   const h=sec.heading?`<h${boxTitle?3:2} id="sec-${hid++}">${esc(sec.heading)}</h${boxTitle?3:2}>`:'';
   const inner=h+paras(sec.paragraphs);
-  return boxTitle?`<div class="box"><span class="box-title">${boxTitle}</span>${inner}</div>`:inner;
+  return boxTitle?`<div class="box"${si===0&&anchor?` id="sec-${anchor}"`:''}><span class="box-title">${boxTitle}</span>${inner}</div>`:inner;
  }).join('');
  const sameParsha=cat.parsha?DATA.filter(x=>x.parsha===cat.parsha&&x.id!==id):[];
  const related=DATA.filter(x=>x.id!==id&&x.parsha!==cat.parsha)
@@ -498,12 +498,12 @@ async function reader(id){
  ${cat.tags&&cat.tags.length?`<div class="tags reader-tags">${cat.tags.map(t=>`<button type="button" class="tag" onclick="goTag('${esc(t).replace(/'/g,"\\'")}')" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
  <nav class="float-actions" aria-label="פעולות בעלון">
-  <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')">⬇</button>
-  <button type="button" data-fav="${id}" data-fav-title="1" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')">★</button>
-  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')">⤴</button>
-  <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)">א−</button>
-  <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)">א+</button>
-  <a title="דווח על טעות" aria-label="דווח על טעות" href="${reportUrl}" target="_blank" rel="noopener">⚠</a>
+  <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')"><span>⬇</span><small>PDF</small></button>
+  <button type="button" data-fav="${id}" data-fav-title="1" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span>★</span><small>מועדפים</small></button>
+  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span>⤴</span><small>שיתוף</small></button>
+  <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span>א−</span><small>הקטנה</small></button>
+  <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)"><span>א+</span><small>הגדלה</small></button>
+  <a title="דווח על טעות" aria-label="דווח על טעות" href="${reportUrl}" target="_blank" rel="noopener"><span>⚠</span><small>טעות?</small></a>
   ${remote?`<button type="button" data-like="${id}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥</button>`:''}
  </nav>
  ${resumeAt>600?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:'smooth'})">המשך מהמקום שעצרת ↓</button></p>`:''}
@@ -511,8 +511,8 @@ async function reader(id){
  ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
  <div class="paper" id="paper">
   ${secHtml(it.article)}
-  ${secHtml(it.pitgam,'פתגם המלך')}
-  ${secHtml(it.story,'הסיפור השבועי')}
+  ${secHtml(it.pitgam,'פתגם המלך','pitgam')}
+  ${secHtml(it.story,'הסיפור השבועי','story')}
   ${it.dedications.length?`<div class="dedication">${it.dedications.map(esc).join('<br>')}</div>`:''}
  </div>
   ${sameParsha.length||related.length?`<div class="related">
@@ -591,11 +591,11 @@ function renderSecList(kind){
   const c=it[key],label=kind==='story'?'הסיפור השבועי':'פתגם המלך';
   const txt=(c.heading?c.heading+'\n':'')+c.opening+'\n— הרעיון השבועי, גיליון '+it.issue;
   return `<article class="clean-card">
-   <h3>${esc(c.heading||label)}</h3>
-   <p>${esc(c.opening)}${c.opening.length>=240?'…':''}</p>
+   <a class="clean-open" href="#/issue/${it.id}?sec=${kind}"><h3>${esc(c.heading||label)}</h3>
+   <p>${esc(c.opening)}${c.opening.length>=240?'…':''}</p></a>
    <span class="clean-meta">${label} · גיליון ${it.issue}${it.parsha?' · פרשת '+esc(it.parsha):''} · ${esc(it.year)}</span>
    <div class="mini-actions">
-    <a class="btn ghost" href="#/issue/${it.id}">לקריאה בעלון</a>
+    <a class="btn burg" href="#/issue/${it.id}?sec=${kind}">${kind==='story'?'לקריאת הסיפור':'לקריאת הפתגם'}</a>
     <button type="button" class="btn ghost" data-copy="${esc(txt)}" onclick="copyText(this.dataset.copy)">העתקה</button>
     <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">וואטסאפ</a>
     <button type="button" class="btn ghost" data-fav="${it.id}" onclick="toggleFav('${it.id}')">${favs.has(it.id)?'★ הסר מהמועדפים':'☆ הוסף למועדפים'}</button>
