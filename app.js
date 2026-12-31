@@ -50,7 +50,7 @@ function card(it,i=0){
   <div class="card-top"><span class="issue">גיליון ${it.issue??''}</span>
    <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
    <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}</div></div>
-  <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3><p>${esc(snippet)}</p>
+  <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3><p>${esc(snippet)}</p>${it.summary?'<div class="ai-note">התקציר נוצר ב־AI</div>':''}
    <div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
    <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF להדפסה</button>
@@ -123,7 +123,7 @@ function reader(id){
  <div class="reader-head"><div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||''))}</div>
  <div class="meta">גיליון ${it.issue} · ${esc(it.hebrewDate)} · ${esc(it.year)}${it.shabbatTimes.length?` · זמני השבת (חיפה): ${it.shabbatTimes.join(' / ')}`:''} · מקור: ${srcLabel(it.source)}</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
- ${it.summary?`<div class="summary"><b>תקציר:</b> ${esc(it.summary)}</div>`:''}
+ ${it.summary?`<div class="summary"><b>תקציר (נוצר ב־AI):</b> ${esc(it.summary)}</div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
  <div class="reader-actions">
   <button class="btn burg" onclick="downloadPdf('${it.id}')">הורדת PDF מקורי להדפסה</button>
