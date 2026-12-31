@@ -320,6 +320,7 @@ function summaryPartsHtml(it){
   :`<p class="sum-part sum-missing"><b class="sum-head">${label}</b> אין ${label==='הסיפור'?'סיפור':'פתגם'} בגיליון זה</p>`).join('');
 }
 function card(it,i=0,snips=null){
+ if(Array.isArray(snips))snips=snips.filter(x=>x&&(typeof x==='string'?x.trim():(x.html||(x.text||'').trim())));
  const snippet=it.summary||it.subtitle||'';
  const hl=filters.q.trim()?('?hl='+encodeURIComponent(filters.q.trim())):'';
  return `<article class="card">
@@ -460,7 +461,7 @@ function home(){
   <div class="stat"><b>${DATA.filter(x=>x.storyCard).length}</b><span>סיפורים</span></div>
   <div class="stat"><b>${DATA.filter(x=>x.pitgamCard).length}</b><span>פתגמי המלך</span></div></div>
  <div id="latest"><h2 class="section">האחרונים שיצאו</h2><p class="sub">מהגיליונות החדשים ביותר בארכיון · <a href="#/all" style="text-decoration:underline">לכל העלונים</a></p>
- <div class="grid">${[...DATA].reverse().slice(0,6).map(card).join('')}</div></div>`;
+ <div class="grid">${[...DATA].reverse().slice(0,6).map(it=>card(it)).join('')}</div></div>`;
  observeCovers();
 }
 function all(){app.innerHTML=`<h2 class="section">חיפוש</h2><p class="sub">סינון לפי שנה, חומש, פרשה, מועד ונושא — או חיפוש חופשי בכל הטקסט</p>${searchBar()}<div id="list"></div>`;renderList()}
@@ -617,7 +618,7 @@ let favSort='new';
 function favorites(){
  let r=DATA.filter(x=>favs.has(x.id));
  if(favSort==='new')r=[...r].reverse();
- app.innerHTML=`<h2 class="section">המועדפים שלי</h2>${r.length?`<div class="searchbar"><select aria-label="מיון מועדפים" onchange="favSort=this.value;render(true)"><option value="new" ${favSort==='new'?'selected':''}>מהחדש לישן</option><option value="old" ${favSort==='old'?'selected':''}>מהישן לחדש</option></select></div><div class="grid">${r.map(card).join('')}</div>`:'<div class="empty">עדיין לא סימנתם עלונים במועדפים. לחצו „הוסף למועדפים” על עלון כדי לשמור אותו כאן.</div>'}`;
+ app.innerHTML=`<h2 class="section">המועדפים שלי</h2>${r.length?`<div class="searchbar"><select aria-label="מיון מועדפים" onchange="favSort=this.value;render(true)"><option value="new" ${favSort==='new'?'selected':''}>מהחדש לישן</option><option value="old" ${favSort==='old'?'selected':''}>מהישן לחדש</option></select></div><div class="grid">${r.map(it=>card(it)).join('')}</div>`:'<div class="empty">עדיין לא סימנתם עלונים במועדפים. לחצו „הוסף למועדפים” על עלון כדי לשמור אותו כאן.</div>'}`;
 }
 
 function settingsPage(){
