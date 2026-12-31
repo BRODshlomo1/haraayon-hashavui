@@ -633,13 +633,13 @@ async function reader(id){
    <div class="rp-track">${doors.map(([l,k])=>`<span class="rp-seg" data-seg="${k}"><i></i><small>${l}</small></span>`).join('')}</div>
    <div class="rp-label" id="rpLabel">התחלתם לקרוא</div></div>`})()}
  <div class="ornament">✦ ✦ ✦</div>
+ <button type="button" class="fab" aria-expanded="false" aria-label="פעולות בעלון" onclick="const n=this.nextElementSibling;n.classList.toggle('open');this.setAttribute('aria-expanded',n.classList.contains('open'))">⋯<small>פעולות</small></button>
  <nav class="float-actions" aria-label="פעולות בעלון">
   <button type="button" title="הורדת PDF" aria-label="הורדת PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>הורדת PDF</small></button>
   <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
   <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true">⤴</span><small>שיתוף</small></button>
   <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span aria-hidden="true">א−</span><small>הקטנה</small></button>
   <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)"><span aria-hidden="true">א+</span><small>הגדלה</small></button>
-  <button type="button" title="דווח על טעות" aria-label="דווח על טעות" onclick="reportIssue('${id}')"><span aria-hidden="true">⚠</span><small>טעות?</small></button>
   ${remote?`<button type="button" data-like="${id}" aria-pressed="${liked(id)}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥<small>לייק</small></button>`:''}
  </nav>
  ${resumeAt>600&&!urlParams.get('hl')&&!urlParams.get('sec')?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:scrollBehavior()})">המשך מהמקום שעצרת ↓</button></p>`:''}
