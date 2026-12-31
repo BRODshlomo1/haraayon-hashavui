@@ -25,3 +25,17 @@ create policy "add comment" on public.comments for insert with check (true);
 --    ומדיניות המחיקה של לייקים מאפשרת מחיקת לייק של אחר אם יודעים client_id.
 --    לכן עדיף: או להשאיר לייקים בלי מחיקה ציבורית, או לחבר Auth.
 -- 2. מומלץ להוסיף הגבלת קצב/אישור תגובות לפני פרסום ציבורי.
+
+-- צפיות אמיתיות למדור „הכי פופולריים” (משותף לכל המבקרים)
+create table if not exists public.views (
+  issue_id text primary key,
+  count bigint not null default 0
+);
+alter table public.views enable row level security;
+create policy "read views" on public.views for select using (true);
+create or replace function public.count_view(p_issue_id text)
+returns void language sql security definer set search_path = public as $$
+  insert into public.views(issue_id,count) values(p_issue_id,1)
+  on conflict (issue_id) do update set count = public.views.count + 1;
+$$;
+grant execute on function public.count_view(text) to anon;
