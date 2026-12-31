@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>הרעיון השבועי — ארכיון העלונים</title>
+<title>הרעיון השבועי</title>
 <meta name="description" content="ארכיון עלוני הרעיון השבועי בדרכי החסידות מאת הרב דוד טייכטל: קריאה, חיפוש והדפסה.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="canonical" href="https://brodshlomo1.github.io/haraayon-hashavui/">
 <link rel="alternate" type="application/rss+xml" title="הרעיון השבועי" href="feed.xml">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="הרעיון השבועי — ארכיון העלונים">
-<meta property="og:title" content="הרעיון השבועי — ארכיון העלונים">
+<meta property="og:site_name" content="הרעיון השבועי">
+<meta property="og:title" content="הרעיון השבועי">
 <meta property="og:description" content="כל עלוני הרעיון השבועי במקום אחד: קריאה לפי מדורים, חיפוש לפי פרשה, נושא או מילה, והדפסת הקובץ המקורי.">
 <meta property="og:url" content="https://brodshlomo1.github.io/haraayon-hashavui/">
 <meta property="og:locale" content="he_IL">
@@ -23,15 +23,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@300;400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261231s">
+<link rel="stylesheet" href="style.css?v=20261231t">
 </head>
 <body>
 <a class="skip-link" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">דילוג לתוכן</a>
 <header class="topbar">
-  <a class="brand" href="#/"><span class="brand-mark">הרעיון</span><span class="brand-sub">השבועי · ארכיון העלונים</span></a>
+  <a class="brand" href="#/" aria-label="הרעיון השבועי — דף הבית"><img class="brand-logo" src="favicon.svg" alt="" width="40" height="40"><span class="brand-text"><span class="brand-mark">הרעיון השבועי</span><span class="brand-sub">עלון שבועי בדרכי החסידות</span></span></a>
   <button type="button" id="menuBtn" aria-label="תפריט" aria-expanded="false" aria-controls="mainNav">☰</button>
   <nav id="mainNav" aria-label="ניווט ראשי">
-    <a class="desk-only" href="#/all">חיפוש</a><a href="#/stories">סיפורים</a><a href="#/pitgamim">פתגמי המלך</a><a href="#/sources">מקורות</a><a href="#/timeline">ציר זמן</a><a href="#/booklet">חוברת</a><a href="#/about">אודות</a><a class="desk-only" href="#/favorites">מועדפים</a><a class="desk-only" href="#/settings">הגדרות</a>
+    <a class="desk-only" href="#/all">חיפוש</a><a href="#/stories">סיפורים</a><a href="#/pitgamim">פתגמי המלך</a><a href="#/sources">מקורות</a><a href="#/timeline">ציר זמן</a><a href="#/about">אודות</a><a class="desk-only" href="#/favorites">מועדפים</a><a class="desk-only" href="#/settings">הגדרות</a>
   </nav>
 </header>
 <div id="progress" aria-hidden="true"></div>
@@ -44,11 +44,12 @@
 </footer>
 <nav id="bottomBar" aria-label="ניווט מהיר">
   <a href="#/" data-nav="home"><span aria-hidden="true">⌂</span>בית</a>
+  <a href="#/stories" data-nav="stories"><span aria-hidden="true">✦</span>סיפורים</a>
+  <a href="#/pitgamim" data-nav="pitgamim"><span aria-hidden="true">♛</span>פתגמים</a>
   <a href="#/all" data-nav="search"><span aria-hidden="true">⌕</span>חיפוש</a>
-  <a href="#/favorites" data-nav="favorites"><span aria-hidden="true">★</span>מועדפים</a>
-  <a href="#/settings" data-nav="settings"><span aria-hidden="true">⚙</span>הגדרות</a>
+  <a href="#/shelf" data-nav="shelf"><span aria-hidden="true">★</span>שלי</a>
 </nav>
-<script src="config.js?v=20261231s"></script>
-<script src="app.js?v=20261231s"></script>
+<script src="config.js?v=20261231t"></script>
+<script src="app.js?v=20261231t"></script>
 </body>
 </html>
