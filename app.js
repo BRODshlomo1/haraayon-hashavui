@@ -330,7 +330,7 @@ function card(it,i=0,snips=null){
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
    <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF</button>
    <button class="btn ghost" onclick="toggleBooklet('${it.id}')" title="הוספה לחוברת">חוברת</button>
-   <button class="iconbtn ${favs.has(it.id)?'on':''}" data-fav="${it.id}" title="מועדפים" onclick="toggleFav('${it.id}')">★</button>
+   <button class="iconbtn ${favs.has(it.id)?'on':''}" data-fav="${it.id}" title="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${it.id}')">★</button>
    ${remote?`<button class="iconbtn ${liked(it.id)?'on':''}" data-like="${it.id}" title="לייק" onclick="toggleLike('${it.id}')">♥</button>`:''}</div>
   </div></div></article>`;
 }
@@ -484,6 +484,7 @@ async function reader(id){
   encodeURIComponent('טעות בגיליון '+cat.issue)+'&body='+
   encodeURIComponent('גיליון '+cat.issue+' ('+(cat.parsha||'')+'):\n\n');
  app.innerHTML=`<article class="reader">
+ <p class="back-row"><button type="button" class="btn ghost" onclick="history.back()">→ חזרה</button></p>
  <div class="reader-head"><div class="parsha">${esc(cat.parsha?('פרשת '+cat.parsha):(cat.holidays[0]||''))}</div>
  <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}${cat.gregorianDate?' · '+esc(cat.gregorianDate.split('-').reverse().join('.')):''} · כ־${cat.readingMinutes} דקות קריאה</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
@@ -499,7 +500,7 @@ async function reader(id){
   ${remote?`<button type="button" data-like="${id}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥</button>`:''}
  </nav>
  ${resumeAt>600?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:'smooth'})">המשך מהמקום שעצרת ↓</button></p>`:''}
- ${heads.length>1?`<nav class="toc"><b>תוכן העניינים</b><ol>${heads.map((h,i)=>`<li><a href="javascript:void(0)" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:'smooth'})">${esc(h)}</a></li>`).join('')}</ol></nav>`:''}
+ ${heads.length>1?`<details class="toc"><summary><b>תוכן העניינים</b></summary><ol>${heads.map((h,i)=>`<li><a href="javascript:void(0)" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:'smooth'})">${esc(h)}</a></li>`).join('')}</ol></details>`:''}
  ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
  <div class="paper" id="paper">
   ${secHtml(it.article)}
