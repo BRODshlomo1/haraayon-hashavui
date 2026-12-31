@@ -555,7 +555,6 @@ function home(){
   <a class="section-card" href="#/all"><span class="sc-icon" aria-hidden="true">⌕</span><b>חיפוש</b><span>${DATA.length} עלונים · מילה, פרשה, נושא</span></a>
   <a class="section-card" href="#/stories"><span class="sc-icon" aria-hidden="true">✦</span><b>סיפורים</b><span>${DATA.filter(x=>x.storyCard).length} סיפורים שבועיים</span></a>
   <a class="section-card" href="#/pitgamim"><span class="sc-icon" aria-hidden="true">♛</span><b>פתגמי המלך</b><span>${DATA.filter(x=>x.pitgamCard).length} פתגמים מהרבי</span></a>
-  <a class="section-card" href="#/sources"><span class="sc-icon" aria-hidden="true">❦</span><b>מקורות</b><span>מראי מקומות מהעלונים</span></a>
   <a class="section-card" href="#/timeline"><span class="sc-icon" aria-hidden="true">◷</span><b>מפת הארכיון</b><span>לפי שנים, עם חסרים</span></a>
   <a class="section-card" href="#/shelf"><span class="sc-icon" aria-hidden="true">★</span><b>המדף שלי</b><span>המשך קריאה ומועדפים</span></a>
  </nav>
@@ -1096,7 +1095,7 @@ function render(preserve){
  else if(route==='#/all')all();
  else if(route==='#/missing')missingPage();
  else if(route==='#/about')aboutPage();
- else if(route==='#/sources')sourcesPage();
+ else if(route==='#/sources'){location.hash='#/';return}
  else if(route==='#/booklet'){location.hash='#/shelf';return}
  else if(route==='#/admin')adminPage();
  else if(route==='#/stories')stories();

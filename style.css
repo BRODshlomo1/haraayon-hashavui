@@ -439,3 +439,12 @@ body.dark .pn-card small{color:var(--orange2)}
 .pn-card b{display:block;font-family:"Frank Ruhl Libre",serif;font-size:20px;color:var(--burgundy2)}
 body.dark .pn-card b{color:var(--orange2)}
 .pn-card em{font-style:normal;color:var(--muted);font-size:14.5px}
+@media(max-width:640px){
+ .gate{overflow:hidden}
+ .gate-cover{width:min(200px,58vw);margin:0 auto}
+ .gate-body{width:100%;position:relative;z-index:1}
+ .gate-actions{flex-direction:column;align-items:stretch}
+ .gate-actions .btn{width:100%;justify-content:center}
+ .gate-meta{position:static;margin-top:14px;line-height:1.6}
+ .gate h1{font-size:36px}
+}
