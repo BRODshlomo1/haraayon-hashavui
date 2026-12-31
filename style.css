@@ -270,3 +270,25 @@ body.clean .prevnext,body.clean .comments,body.clean .summary,body.clean #toTop{
  #exitClean{bottom:calc(18px + env(safe-area-inset-bottom))}
  .search-wrap{flex:none;width:100%}
 }
+
+/* add-a-filter: filters appear only when the user adds them */
+.addfilter{min-height:50px;font-size:16px;white-space:nowrap}
+.filter-menu,.filter-pick,.active-filters{flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filter-menu .chip{min-height:46px;padding:8px 20px;font-size:16px}
+.filter-pick label{font-weight:700;color:var(--burgundy2)}
+body.dark .filter-pick label{color:var(--orange2)}
+.filter-pick select{flex:1 1 200px;min-height:50px}
+.filter-pick .btn{min-height:50px}
+.active-chip{display:inline-flex;align-items:center;gap:6px;background:var(--orange);color:#3a0d16;
+ font-weight:700;border-radius:999px;padding:4px 6px 4px 14px;font-size:15px}
+.active-chip button{border:0;background:rgba(58,13,22,.14);color:#3a0d16;cursor:pointer;
+ width:34px;height:34px;border-radius:50%;font-size:15px;line-height:1;font-family:inherit}
+.active-chip button:hover{background:rgba(58,13,22,.28)}
+@media(max-width:720px){
+ .addfilter{width:100%;justify-content:center;min-height:52px;font-size:17px}
+ .filter-menu .chip{flex:1 1 30%;min-height:50px}
+ .filter-pick select{flex:1 1 100%}
+ .filter-pick .btn{flex:1 1 100%;justify-content:center}
+ .active-chip{font-size:16px;padding:5px 6px 5px 16px}
+ .active-chip button{width:40px;height:40px}
+}

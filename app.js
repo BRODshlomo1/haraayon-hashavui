@@ -181,11 +181,25 @@ function searchSnippets(it,parsed){
 }
 let searchTimer=null;
 function onSearch(v){filters.q=v;shownCount=24;clearTimeout(searchTimer);searchTimer=setTimeout(renderList,110)}
-function toggleTag(el,t){
- filters.tag=filters.tag===t?'':t;shownCount=24;
- document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.textContent===filters.tag));
+/* filters are added one at a time via the "+ הוספת מסנן" button;
+   nothing is shown until the user asks for it */
+let filterPick=''; // '' closed · 'menu' choosing a type · otherwise the type being added
+const FILTER_TYPES=[['year','שנה'],['chumash','חומש'],['parsha','פרשה'],['holiday','מועד'],['tag','נושא']];
+function filterVals(k){
+ if(k==='chumash')return ['בראשית','שמות','ויקרא','במדבר','דברים'].filter(c=>uniq('chumash').includes(c));
+ return uniq({year:'year',parsha:'parsha',holiday:'holidays',tag:'tags'}[k]);
+}
+function refreshSearchBar(focusSel){
+ const el=$('#searchbar');
+ if(el){el.innerHTML=searchBarInner();
+  if(focusSel){const s=el.querySelector(focusSel);if(s)s.focus()}}
  renderList();
 }
+function toggleFilterMenu(){filterPick=filterPick==='menu'?'':'menu';refreshSearchBar()}
+function pickFilterType(k){filterPick=k;refreshSearchBar('.filter-value')}
+function setFilter(k,v){filters[k]=v;filterPick='';shownCount=24;refreshSearchBar()}
+function removeFilter(k){filters[k]='';shownCount=24;refreshSearchBar()}
+function cancelFilterPick(){filterPick='';refreshSearchBar()}
 let suggestItems=[],suggestSel=-1;
 function suggestionsFor(q){
  q=norm(q.trim());if(q.length<2)return [];
@@ -220,7 +234,7 @@ function suggestKey(e,input){
  }else if(e.key==='Enter'&&suggestSel>=0){e.preventDefault();pickSuggest(suggestSel)}
  else if(e.key==='Escape')hideSuggest();
 }
-function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};render()}
+function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};filterPick='';render()}
 
 function card(it,i=0,snips=null){
  const snippet=it.summary||(it.article?.[0]?.paragraphs?.[0]||it.subtitle||'').slice(0,180);
@@ -265,21 +279,29 @@ function filtered(){
  if(filters.sort==='likes')r=[...r].sort((a,b)=>likeCount(b.id)-likeCount(a.id));
  return r;
 }
-function searchBar(){
- const sel=(k,label,vals)=>`<select onchange="filters.${k}=this.value;shownCount=24;renderList()"><option value="">${label}: הכול</option>${vals.map(v=>`<option ${filters[k]===v?'selected':''} value="${esc(v)}">${esc(v)}</option>`).join('')}</select>`;
- return `<div class="searchbar">
+function searchBarInner(){
+ const active=FILTER_TYPES.filter(([k])=>filters[k]);
+ const available=FILTER_TYPES.filter(([k])=>!filters[k]);
+ const pickLabel=(FILTER_TYPES.find(([k])=>k===filterPick)||[])[1];
+ return `
   <div class="search-wrap"><input type="search" id="searchInput" autocomplete="off" placeholder="חיפוש: מילה, \"ביטוי מדויק\", או מספר גיליון…" value="${esc(filters.q)}"
    oninput="onSearch(this.value);showSuggest(this)" onfocus="showSuggest(this)" onblur="setTimeout(hideSuggest,180)"
    onkeydown="suggestKey(event,this)"><div class="suggest" id="suggest" hidden></div></div>
-  ${sel('year','שנה',uniq('year'))}${sel('chumash','חומש',['בראשית','שמות','ויקרא','במדבר','דברים'].filter(c=>uniq('chumash').includes(c)))}
-  ${sel('parsha','פרשה',uniq('parsha'))}${sel('tag','נושא',uniq('tags'))}${sel('holiday','מועד',uniq('holidays'))}
-  <select onchange="filters.sort=this.value;shownCount=24;renderList()">
+  ${available.length?`<button type="button" class="btn ghost addfilter" aria-expanded="${filterPick==='menu'}" onclick="toggleFilterMenu()">＋ הוספת מסנן</button>`:''}
+  <select aria-label="מיון" onchange="filters.sort=this.value;shownCount=24;renderList()">
    <option value="new" ${filters.sort==='new'?'selected':''}>מהחדש לישן</option>
    <option value="old" ${filters.sort==='old'?'selected':''}>מהישן לחדש</option>
    ${remote?`<option value="likes" ${filters.sort==='likes'?'selected':''}>הכי אהובים</option>`:''}</select>
-  <button class="btn ghost clearbtn" onclick="clearSearch()">ניקוי חיפוש</button></div>
-  <div class="chips">${uniq('tags').map(t=>`<button class="chip ${filters.tag===t?'on':''}" onclick="toggleTag(this,'${t}')">${esc(t)}</button>`).join('')}</div>`;
+  ${filtersActive()?`<button class="btn ghost clearbtn" onclick="clearSearch()">ניקוי חיפוש</button>`:''}
+  ${filterPick==='menu'?`<div class="filter-menu" role="group" aria-label="בחירת סוג מסנן">${available.map(([k,label])=>`<button type="button" class="chip" onclick="pickFilterType('${k}')">${label}</button>`).join('')}</div>`:''}
+  ${pickLabel?`<div class="filter-pick"><label for="filterValue">${pickLabel}:</label>
+   <select id="filterValue" class="filter-value" onchange="if(this.value)setFilter('${filterPick}',this.value)">
+    <option value="">בחירת ${pickLabel}…</option>
+    ${filterVals(filterPick).map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>
+   <button type="button" class="btn ghost" onclick="cancelFilterPick()">ביטול</button></div>`:''}
+  ${active.length?`<div class="active-filters">${active.map(([k,label])=>`<span class="active-chip">${label}: ${esc(filters[k])}<button type="button" aria-label="הסרת מסנן ${label}" onclick="removeFilter('${k}')">✕</button></span>`).join('')}</div>`:''}`;
 }
+function searchBar(){return `<div class="searchbar" id="searchbar">${searchBarInner()}</div>`}
 let shownCount=24;
 const filtersActive=()=>!!(filters.q.trim()||filters.year||filters.chumash||filters.parsha||filters.tag||filters.holiday);
 function renderList(){
