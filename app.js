@@ -91,7 +91,7 @@ function sanitizeSettings(raw){
  out.width=[680,820,980].includes(+out.width)?+out.width:DEFSET.width;
  out.lh=[1.6,1.85,2.1].includes(+out.lh)?+out.lh:DEFSET.lh;
  const enums={font:['serif','sans'],theme:['auto','light','dark'],sort:['new','old','likes'],
-  density:['spacious','normal','compact'],accent:['orange','burgundy','gold'],bg:['cream','white']};
+  density:['spacious','normal','compact'],accent:['orange','burgundy','gold'],bg:['cream','white','darkpaper']};
  for(const k in enums)if(!enums[k].includes(out[k]))out[k]=DEFSET[k];
  if(out.sort==='likes'&&!remote)out.sort='new';
  for(const k of ['showSummary','showCover','showReaderSummary','showTags','reduceMotion'])out[k]=!!out[k];
@@ -549,7 +549,7 @@ function home(){
    <h1>${esc(gate.title||'הרעיון השבועי')}</h1>
    <blockquote>${esc(hookOf(gate))}</blockquote>
    <div class="gate-actions"><a class="btn" href="#/issue/${gate.id}">לקריאת העלון</a>
-   <button type="button" class="btn gate-ghost" onclick="downloadPdf('${gate.id}')">PDF להדפסה</button></div>
+   <button type="button" class="btn gate-pdf" onclick="downloadPdf('${gate.id}')">PDF להדפסה</button></div>
    <p class="gate-meta">גיליון ${gate.issue} · כ־${gate.readingMinutes||''} דקות קריאה · הרעיון, פתגם המלך וסיפור</p>
   </div>
  </section>
@@ -573,7 +573,7 @@ function home(){
   <a class="story-feature" href="#/issue/${storyIt.id}?sec=story"><h3>${esc(storyIt.storyCard.heading||'הסיפור השבועי')}</h3><p>${esc(storyIt.storyCard.opening)}</p><span>גיליון ${storyIt.issue} · ${esc(issueLabel(storyIt))} · לקריאת הסיפור ←</span></a></section>`:''}
  ${pitIt?`<section class="pitgam-strip"><div class="kicker">♛ פתגם המלך</div>
   <h3 class="pitgam-title">${esc(pitIt.pitgamCard.heading||'')}</h3>
-  <blockquote id="pitgamFull">${esc(pitIt.pitgamCard.opening)}</blockquote>
+  <blockquote id="pitgamFull">${esc(pitIt.pitgamCard.full||pitIt.pitgamCard.opening)}</blockquote>
   <div class="pitgam-actions">
    <button type="button" onclick="copyFullSection('${pitIt.id}','pitgamCard')">העתקה</button>
    <button type="button" onclick="shareFullSection('${pitIt.id}','pitgamCard')"><span class="wa-icon" aria-hidden="true">✆</span> שיתוף</button>
@@ -645,6 +645,7 @@ async function reader(id){
   <button type="button" title="PDF" aria-label="PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>PDF</small></button>
   <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
   <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true">⤴</span><small>שיתוף</small></button>
+  <button type="button" title="צבע רקע" aria-label="צבע רקע" onclick="cycleBg()"><span aria-hidden="true">◐</span><small>רקע</small></button>
   <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span aria-hidden="true">א−</span><small>הקטנה</small></button>
   <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)"><span aria-hidden="true">א+</span><small>הגדלה</small></button>
   ${remote?`<button type="button" data-like="${id}" aria-pressed="${liked(id)}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥<small>לייק</small></button>`:''}
@@ -723,6 +724,28 @@ function shareIssue(id){
  if(navigator.share)navigator.share({title:it.title,text,url}).catch(()=>{});
  else copyText(text+'\n'+url);
 }
+
+async function fullSectionText(id,key){
+ const it=byId(id);if(!it)return '';
+ const kind=key==='storyCard'?'story':'pitgam';
+ const label=kind==='story'?'הסיפור השבועי':'פתגם המלך';
+ let heading=(it[key]&&it[key].heading)||label;
+ let body=(it[key]&&(it[key].full||''))||'';
+ if(!body){
+  try{const d=await (await fetch('issues/'+id+'.json')).json();
+   const secs=d[kind]||[]; if(secs[0]&&secs[0].heading)heading=secs[0].heading;
+   body=secs.flatMap(x=>x.paragraphs||[]).join('\n\n');
+  }catch(_){body=(it[key]&&it[key].opening)||''}
+ }
+ const url=new URL('#/issue/'+id+'?sec='+kind,location.href).href;
+ return heading+'\n\n'+body+'\n\n— הרעיון השבועי, גיליון '+it.issue+' · '+issueLabel(it)+'\n'+url;
+}
+async function copyFullSection(id,key){copyText(await fullSectionText(id,key))}
+async function shareFullSection(id,key){
+ const text=await fullSectionText(id,key);
+ window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');
+}
+function goTop(){window.scrollTo({top:0,left:0,behavior:document.body.classList.contains('reduce-motion')?'auto':'smooth'})}
 function cycleBg(){
  const order=['cream','white','darkpaper'];
  const cur=SET.bg==='darkpaper'?'darkpaper':SET.bg==='white'?'white':'cream';
@@ -759,13 +782,13 @@ function renderSecList(kind){
  const r=[...DATA].reverse().filter(x=>x[key]&&(x[key].opening||x[key].heading))
   .filter(x=>!secFilter.year||x.year===secFilter.year)
   .filter(x=>!secFilter.parsha||x.parsha===secFilter.parsha)
-  .filter(x=>!q||norm(x[key].heading+' '+x[key].opening+' '+x.parsha).includes(q));
+  .filter(x=>!q||norm(x[key].heading+' '+(x[key].full||x[key].opening)+' '+x.parsha).includes(q));
  el.innerHTML=r.length?`<p class="sub" role="status">${r.length} תוצאות</p><div class="clean-list">${r.map(it=>{
   const c=it[key],label=kind==='story'?'הסיפור השבועי':'פתגם המלך';
   const txt=(c.heading?c.heading+'\n':'')+c.opening+'\n— הרעיון השבועי, גיליון '+it.issue;
   return `<article class="clean-card">
    <a class="clean-open" href="#/issue/${it.id}?sec=${kind}"><h3>${esc(c.heading||label)}</h3>
-   <p>${esc(c.opening)}${c.opening.length>=240?'…':''}</p></a>
+   <p>${esc(kind==='pitgam'?(c.full||c.opening):c.opening)}${kind==='story'&&c.opening.length>=240?'…':''}</p></a>
    <span class="clean-meta">${label} · גיליון ${it.issue} · ${esc(issueLabel(it))} · ${esc(it.year)}</span>
    <div class="mini-actions">
     <a class="btn burg" href="#/issue/${it.id}?sec=${kind}">${kind==='story'?'לקריאת הסיפור':'לקריאת הפתגם'}</a>
