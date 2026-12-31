@@ -1,5 +1,19 @@
 const $=s=>document.querySelector(s), app=$('#app');
 let DATA=[], likes={}, comments={}, favs=new Set(JSON.parse(localStorage.getItem('haraayon-favs')||'[]'));
+const FULL={}, SEARCH={}; let searchLoaded=false, searchLoading=null, SOURCES=null;
+async function loadIssue(id){
+ if(FULL[id])return FULL[id];
+ const r=await fetch('issues/'+id+'.json'); if(!r.ok)throw new Error(r.status);
+ return FULL[id]=await r.json();
+}
+function ensureSearch(){
+ if(searchLoaded)return Promise.resolve();
+ if(!searchLoading)searchLoading=fetch('search.json').then(r=>r.json()).then(rows=>{
+  rows.forEach(x=>SEARCH[x.id]=x); searchLoaded=true;
+ }).catch(e=>{searchLoading=null;throw e});
+ return searchLoading;
+}
+const byId=id=>DATA.find(x=>x.id===id);
 const cfg=window.HARAAYON_CONFIG||{}, remote=!!(cfg.supabaseUrl&&cfg.supabaseAnonKey);
 const clientId=localStorage.getItem('haraayon-client')||(()=>{const id=Math.random().toString(36).slice(2);localStorage.setItem('haraayon-client',id);return id})();
 const esc=s=>String(s&&typeof s==='object'?(s.html||s.text||s.label||s.heading||''):s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -39,7 +53,7 @@ function toggleFav(id){favs.has(id)?favs.delete(id):favs.add(id);saveLocal();
  if(location.hash==='#/favorites')render(true);
 }
 async function downloadPdf(id){
- const it=DATA.find(x=>x.id===id);
+ const it=byId(id);
  try{
   const r=await fetch('pdfs-b64/'+id+'.txt');
   if(!r.ok)throw new Error(r.status);
@@ -58,7 +72,7 @@ async function downloadPdf(id){
 }
 
 // ---- personal settings (saved in browser) ----
-const DEFSET={fs:19,font:'serif',theme:'auto',width:820,lh:1.85,showSummary:true,showCover:true,sort:'new'};
+const DEFSET={fs:18,font:'serif',theme:'auto',width:720,lh:1.8,showSummary:true,showCover:true,sort:'new',density:'normal'};
 let SET={...DEFSET,...JSON.parse(localStorage.getItem('haraayon-settings')||'{}')};
 function applySettings(){
  document.documentElement.style.setProperty('--fs',SET.fs+'px');
@@ -67,10 +81,26 @@ function applySettings(){
  document.documentElement.style.setProperty('--read-font',SET.font==='sans'?'Heebo,system-ui,sans-serif':'"Frank Ruhl Libre",serif');
  const dark=SET.theme==='dark'||(SET.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
  document.body.classList.toggle('dark',dark);
+ document.body.classList.toggle('compact',SET.density==='compact');
  localStorage.setItem('haraayon-settings',JSON.stringify(SET));
 }
 function setSetting(k,v){if(['fs','width','lh'].includes(k))v=+v;SET[k]=v;applySettings();if(k==='sort')filters.sort=v;render()}
 function resetSettings(){SET={...DEFSET};filters.sort=SET.sort;applySettings();render()}
+function exportSettings(){
+ const blob=new Blob([JSON.stringify({settings:SET,favs:[...favs],booklet:[...booklet]},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download='haraayon-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+async function importSettings(input){
+ try{
+  const d=JSON.parse(await input.files[0].text());
+  if(d.settings)SET={...DEFSET,...d.settings};
+  if(Array.isArray(d.favs))favs=new Set(d.favs);
+  if(Array.isArray(d.booklet))booklet=new Set(d.booklet);
+  localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));
+  saveLocal();applySettings();render();alert('הייבוא הושלם');
+ }catch(e){alert('קובץ לא תקין')}
+}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(SET.theme==='auto')applySettings()});
 // ---- cover thumbnails (lazy, base64 text files) ----
 const coverCache={};
@@ -117,8 +147,9 @@ function wordPos(hay,v,from=0){
 const wordIn=(hay,v)=>wordPos(hay,v)>=0;
 function scoreIssue(it,parsed){
  const title=norm(it.title),sub=norm(it.subtitle),sum=norm(it.summary),
-  heads=norm([...it.article,...it.pitgam,...it.story].map(s=>s.heading||'').join(' ')),
-  meta=norm([it.parsha,it.chumash,it.year,it.hebrewDate,'גיליון '+it.issue,...it.tags,...it.holidays].join(' ')),body=norm(it.text);
+  heads=norm((it.headings||[]).join(' ')),
+  meta=norm([it.parsha,it.chumash,it.year,it.hebrewDate,it.gregorianDate,'גיליון '+it.issue,...it.tags,...it.holidays].join(' ')),
+  body=SEARCH[it.id]?SEARCH[it.id].n:'';
  let score=0;
  if(it.parsha&&parsed.phrases.includes(norm(it.parsha)))score+=100;
  for(const ph of parsed.phrases){
@@ -166,7 +197,7 @@ function normWithMap(text){
  return {n:n2,map:map2};
 }
 function searchSnippets(it,parsed){
- const text=it.text||'',{n:ntext,map}=normWithMap(text),snips=[];let from=0;
+ const text=(SEARCH[it.id]||{}).text||'',{n:ntext,map}=normWithMap(text),snips=[];let from=0;
  const terms=[...parsed.phrases,...parsed.tokens.flatMap(tokenVariants)].filter(t=>t.length>=2);
  for(let k=0;k<2;k++){
   let pos=-1;
@@ -180,14 +211,51 @@ function searchSnippets(it,parsed){
  return snips;
 }
 let searchTimer=null;
-function onSearch(v){filters.q=v;shownCount=24;clearTimeout(searchTimer);searchTimer=setTimeout(renderList,110)}
+function recentSearches(){try{return JSON.parse(localStorage.getItem('haraayon-recent')||'[]')}catch(_){return[]}}
+function saveRecent(q){q=q.trim();if(q.length<2)return;
+ const r=[q,...recentSearches().filter(x=>x!==q)].slice(0,6);
+ localStorage.setItem('haraayon-recent',JSON.stringify(r));}
+function syncUrl(){
+ const h=location.hash||'#/';
+ if(!h.startsWith('#/all')&&h!=='#/'&&h!=='')return;
+ const params=new URLSearchParams();
+ if(filters.q)params.set('q',filters.q);
+ for(const k of ['year','chumash','parsha','holiday','tag'])if(filters[k])params.set(k,filters[k]);
+ if(filters.sort&&filters.sort!==SET.sort)params.set('sort',filters.sort);
+ const base=h.startsWith('#/all')?'#/all':'#/';
+ const qs=params.toString();
+ history.replaceState(null,'',base+(qs?'?'+qs:''));
+}
+function readUrlState(){
+ const h=location.hash||'';
+ const i=h.indexOf('?'); if(i<0)return;
+ const params=new URLSearchParams(h.slice(i+1));
+ for(const k of ['q','year','chumash','parsha','holiday','tag','sort'])
+  if(params.get(k))filters[k]=params.get(k);
+}
+function onSearch(v){filters.q=v;shownCount=24;syncUrl();clearTimeout(searchTimer);
+ searchTimer=setTimeout(()=>{saveRecent(v);renderList()},350)}
 /* filters are added one at a time via the "+ הוספת מסנן" button;
    nothing is shown until the user asks for it */
 let filterPick=''; // '' closed · 'menu' choosing a type · otherwise the type being added
 const FILTER_TYPES=[['year','שנה'],['chumash','חומש'],['parsha','פרשה'],['holiday','מועד'],['tag','נושא']];
+const PARSHA_ORDER=['בראשית','נח','לך לך','וירא','חיי שרה','תולדות','ויצא','וישלח','וישב','מקץ','ויגש','ויחי','שמות','וארא','בא','בשלח','יתרו','משפטים','תרומה','תצווה','כי תשא','תשא','ויקהל','פקודי','ויקרא','צו','שמיני','תזריע','מצורע','אחרי קדושים','אחרי מות','קדושים','אמור','בהר','בחוקותי','במדבר','נשא','בהעלותך','שלח','קורח','קרח','חוקת','בלק','פנחס','מטות מסעי','מטות','מסעי','דברים','ואתחנן','עקב','ראה','שופטים','כי תצא','תצא','כי תבוא','תבוא','ניצבים וילך','נצבים וילך','ניצבים','וילך','האזינו','וזאת הברכה'];
+const YEAR_ORDER=['תשפ"ז','תשפ"ו','תשפ"ה','תשפ"ד','תשפ"ג'];
+function filterCount(k,v){
+ return DATA.filter(it=>k==='year'?it.year===v:k==='chumash'?it.chumash===v:
+  k==='parsha'?it.parsha===v:k==='holiday'?it.holidays.includes(v):it.tags.includes(v)).length;
+}
 function filterVals(k){
- if(k==='chumash')return ['בראשית','שמות','ויקרא','במדבר','דברים'].filter(c=>uniq('chumash').includes(c));
- return uniq({year:'year',parsha:'parsha',holiday:'holidays',tag:'tags'}[k]);
+ let vals;
+ if(k==='chumash')vals=['בראשית','שמות','ויקרא','במדבר','דברים'].filter(c=>uniq('chumash').includes(c));
+ else if(k==='parsha')vals=uniq('parsha').sort((a,b)=>{
+   const ia=PARSHA_ORDER.indexOf(a),ib=PARSHA_ORDER.indexOf(b);
+   return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b,'he')});
+ else if(k==='year')vals=uniq('year').sort((a,b)=>{
+   const ia=YEAR_ORDER.indexOf(a),ib=YEAR_ORDER.indexOf(b);
+   return (ia<0?99:ia)-(ib<0?99:ib)});
+ else vals=uniq({holiday:'holidays',tag:'tags'}[k]).sort((a,b)=>filterCount(k,b)-filterCount(k,a));
+ return vals;
 }
 function refreshSearchBar(focusSel){
  const el=$('#searchbar');
@@ -197,17 +265,18 @@ function refreshSearchBar(focusSel){
 }
 function toggleFilterMenu(){filterPick=filterPick==='menu'?'':'menu';refreshSearchBar()}
 function pickFilterType(k){filterPick=k;refreshSearchBar('.filter-value')}
-function setFilter(k,v){filters[k]=v;filterPick='';shownCount=24;refreshSearchBar()}
-function removeFilter(k){filters[k]='';shownCount=24;refreshSearchBar()}
+function setFilter(k,v){filters[k]=v;filterPick='';shownCount=24;syncUrl();refreshSearchBar()}
+function removeFilter(k){filters[k]='';shownCount=24;syncUrl();refreshSearchBar()}
 function cancelFilterPick(){filterPick='';refreshSearchBar()}
 let suggestItems=[],suggestSel=-1;
 function suggestionsFor(q){
  q=norm(q.trim());if(q.length<2)return [];
  const out=[],seen=new Set();
  const add=(label,kind)=>{const k=label+'|'+kind;if(!seen.has(k)&&norm(label).includes(q)){seen.add(k);out.push({label,kind})}};
- DATA.forEach(it=>{add('פרשת '+it.parsha,'פרשה');add(it.title,'כותרת');
+ DATA.forEach(it=>{if(it.parsha)add('פרשת '+it.parsha,'פרשה');add(it.title,'כותרת');
   it.tags.forEach(t=>add(t,'נושא'));
-  [...it.article,...it.story,...it.pitgam].forEach(sec=>{if(sec.heading)add(sec.heading,sec===it.story[0]?'סיפור':'כותרת ביניים')});
+  (it.headings||[]).forEach(h=>add(h,'כותרת ביניים'));
+  if(it.storyCard&&it.storyCard.heading)add(it.storyCard.heading,'סיפור');
  });
  return out.slice(0,8);
 }
@@ -234,22 +303,31 @@ function suggestKey(e,input){
  }else if(e.key==='Enter'&&suggestSel>=0){e.preventDefault();pickSuggest(suggestSel)}
  else if(e.key==='Escape')hideSuggest();
 }
-function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};filterPick='';render()}
+function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};filterPick='';syncUrl();render()}
 
 function card(it,i=0,snips=null){
- const snippet=it.summary||(it.article?.[0]?.paragraphs?.[0]||it.subtitle||'').slice(0,180);
- return `<article class="card" style="animation-delay:${Math.min(i*40,400)}ms">
+ const snippet=it.summary||it.subtitle||'';
+ const hl=filters.q.trim()?('?hl='+encodeURIComponent(filters.q.trim())):'';
+ return `<article class="card">
+  <div class="card-main">
   ${SET.showCover&&it.cover?`<a class="cover" data-cover="${it.id}" href="#/issue/${it.id}" aria-label="חזית גיליון ${it.issue}"></a>`:''}
+  <div class="card-inner">
   <div class="card-top"><span class="issue">גיליון ${it.issue??''}</span>
    <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
-   <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}</div></div>
-  <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(s=>`<p class="snip">${typeof s==='object'?(s.html||esc(s.text||'')):s}</p>`).join(''):(SET.showSummary?`<p class="card-summary"><b>תקציר (נוצר ב־AI):</b> ${esc(snippet)}</p>`:'')}
+   <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}${it.gregorianDate?' · '+esc(it.gregorianDate.split('-').reverse().join('.')):''}</div></div>
+  <div class="card-body"><h3>${esc(it.shortTitle||it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(x=>`<a class="snip" href="#/issue/${it.id}${hl}">${typeof x==='object'?(x.html||esc(x.text||'')):x}</a>`).join(''):(SET.showSummary?`<p class="card-summary"><b>תקציר (נוצר ב־AI):</b> ${esc(snippet)}</p>`:'')}
    <div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
-   <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF להדפסה</button>
+   <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF</button>
+   <button class="btn ghost" onclick="toggleBooklet('${it.id}')" title="הוספה לחוברת">חוברת</button>
    <button class="iconbtn ${favs.has(it.id)?'on':''}" data-fav="${it.id}" title="מועדפים" onclick="toggleFav('${it.id}')">★</button>
-   ${remote?`<button class="iconbtn ${liked(it.id)?'on':''}" data-like="${it.id}" title="לייק" onclick="toggleLike('${it.id}')">♥</button>`:''}</div></article>`;
+   ${remote?`<button class="iconbtn ${liked(it.id)?'on':''}" data-like="${it.id}" title="לייק" onclick="toggleLike('${it.id}')">♥</button>`:''}</div>
+  </div></div></article>`;
 }
+let booklet=new Set(JSON.parse(localStorage.getItem('haraayon-booklet')||'[]'));
+function toggleBooklet(id){booklet.has(id)?booklet.delete(id):booklet.add(id);
+ localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));
+ alert(booklet.has(id)?'נוסף לחוברת ('+booklet.size+')':'הוסר מהחוברת ('+booklet.size+')');}
 const uniq=k=>[...new Set(DATA.flatMap(x=>Array.isArray(x[k])?x[k]:[x[k]]).filter(Boolean))];
 let filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};
 function filtered(){
@@ -297,8 +375,9 @@ function searchBarInner(){
   ${pickLabel?`<div class="filter-pick"><label for="filterValue">${pickLabel}:</label>
    <select id="filterValue" class="filter-value" onchange="if(this.value)setFilter('${filterPick}',this.value)">
     <option value="">בחירת ${pickLabel}…</option>
-    ${filterVals(filterPick).map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>
+    ${filterVals(filterPick).map(v=>`<option value="${esc(v)}">${esc(v)} (${filterCount(filterPick,v)})</option>`).join('')}</select>
    <button type="button" class="btn ghost" onclick="cancelFilterPick()">ביטול</button></div>`:''}
+  ${!filters.q&&recentSearches().length?`<div class="recent">חיפושים אחרונים: ${recentSearches().map(q=>`<button type="button" onclick="filters.q=this.textContent;syncUrl();render()">${esc(q)}</button>`).join('')}</div>`:''}
   ${active.length?`<div class="active-filters">${active.map(([k,label])=>`<span class="active-chip">${label}: ${esc(filters[k])}<button type="button" aria-label="הסרת מסנן ${label}" onclick="removeFilter('${k}')">✕</button></span>`).join('')}</div>`:''}`;
 }
 function searchBar(){return `<div class="searchbar" id="searchbar">${searchBarInner()}</div>`}
@@ -306,6 +385,11 @@ let shownCount=24;
 const filtersActive=()=>!!(filters.q.trim()||filters.year||filters.chumash||filters.parsha||filters.tag||filters.holiday);
 function renderList(){
  const el=$('#list');if(!el)return;
+ if(filters.q.trim()&&!/^\d+$/.test(filters.q.trim())&&!searchLoaded){
+  el.innerHTML='<div class="loading">מחפש בכל העלונים…</div>';
+  ensureSearch().then(renderList).catch(()=>{el.innerHTML='<div class="empty">החיפוש נכשל, נסו שוב.</div>'});
+  return;
+ }
  const isHome=(location.hash||'#/')==='#/'||location.hash==='';
  const latest=$('#latest');
  if(isHome&&!filtersActive()){el.innerHTML='';if(latest)latest.style.display='';observeCovers();return}
@@ -317,21 +401,30 @@ function renderList(){
   :`<div class="empty">לא נמצאו עלונים לפי החיפוש הזה.<br><button class="btn" onclick="clearSearch()">ניקוי החיפוש</button></div>`;
  observeCovers();
 }
+function nextShabbat(){
+ const d=new Date(); d.setHours(12,0,0,0);
+ d.setDate(d.getDate()+((6-d.getDay()+7)%7||7));
+ let heb=''; try{heb=new Intl.DateTimeFormat('he-u-ca-hebrew',{day:'numeric',month:'long'}).format(d)}catch(_){}
+ const iso=d.toISOString().slice(0,10);
+ const match=DATA.find(x=>x.gregorianDate===iso);
+ return {date:d,heb,iso,match};
+}
 function home(){
- const latest=DATA[DATA.length-1], years=uniq('year');
+ const latest=DATA[DATA.length-1], years=uniq('year'), ns=nextShabbat();
+ const shabbatIssue=ns.match||latest;
  app.innerHTML=`
  <section class="hero"><div class="kicker">עלון שבועי בדרכי החסידות</div>
   <h1>הרעיון השבועי</h1>
   <p>כל העלונים במקום אחד: לקרוא בנחת לפי מדורים, לחפש לפי פרשה, נושא או מילה, ולהדפיס את הקובץ המקורי.</p>
-  <a class="btn" href="#/issue/${latest.id}">העלון האחרון · גיליון ${latest.issue}</a>
+  <a class="btn" href="#/issue/${shabbatIssue.id}">העלון לשבת הקרובה · גיליון ${shabbatIssue.issue}${ns.heb?' · '+esc(ns.heb):''}</a>
   <button class="btn ghost" onclick="randomIssue()">עלון אקראי</button>
   <a class="btn ghost" href="#/all">לכל הארכיון</a></section>
  <div class="stats">
-  <div class="stat"><b>${DATA.length}</b><span>עלונים בארכיון</span></div>
-  <div class="stat"><b>${DATA[0].issue}–${latest.issue}</b><span>טווח גיליונות</span></div>
-  <div class="stat"><b>${years.length}</b><span>שנים · ${years.join(', ')}</span></div>
-  <div class="stat"><b>${DATA.filter(x=>x.story.length).length}</b><span>סיפורים שבועיים</span></div>
-  <div class="stat"><b>${DATA.filter(x=>x.pitgam.length).length}</b><span>פתגמי המלך</span></div></div>
+  <div class="stat"><b>${DATA.length}</b><span>עלונים</span></div>
+  <div class="stat"><b>${DATA[0].issue}–${latest.issue}</b><span>גיליונות</span></div>
+  <div class="stat"><b>${years.length}</b><span>שנים</span></div>
+  <div class="stat"><b>${DATA.filter(x=>x.storyCard).length}</b><span>סיפורים</span></div>
+  <div class="stat"><b>${DATA.filter(x=>x.pitgamCard).length}</b><span>פתגמי המלך</span></div></div>
  ${searchBar()}<div id="list"></div>
  <div id="latest"><h2 class="section">האחרונים שיצאו</h2><p class="sub">מהגיליונות החדשים ביותר בארכיון · <a href="#/all" style="text-decoration:underline">לכל העלונים</a></p>
  <div class="grid">${[...DATA].reverse().slice(0,6).map(card).join('')}</div></div>`;
@@ -339,44 +432,94 @@ function home(){
 }
 function all(){app.innerHTML=`<h2 class="section">כל העלונים</h2><p class="sub">סינון לפי שנה, חומש, פרשה, מועד ונושא — או חיפוש חופשי בכל הטקסט</p>${searchBar()}<div id="list"></div>`;renderList()}
 function paras(ps){return ps.map(p=>`<p>${esc(p)}</p>`).join('')}
-function reader(id){
- const idx=DATA.findIndex(x=>x.id===id),it=DATA[idx];
- if(!it){app.innerHTML='<div class="empty">העלון לא נמצא</div>';return}
+async function reader(id,shabbatMode=false){
+ const idx=DATA.findIndex(x=>x.id===id),cat=DATA[idx];
+ if(!cat){app.innerHTML='<div class="empty">העלון לא נמצא</div>';return}
+ app.innerHTML='<div class="loading">טוען עלון…</div>';
+ let it; try{it=await loadIssue(id)}catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את העלון.</div>';return}
+ if(!location.hash.startsWith('#/issue/')&&!location.hash.startsWith('#/shabbat/'))return;
  const prev=DATA[idx-1],next=DATA[idx+1];
+ const heads=[...it.article,...it.pitgam,...it.story].map(x=>x.heading).filter(Boolean);
+ let hid=0;
+ const secHtml=(secs,boxTitle)=>secs.map(sec=>{
+  const h=sec.heading?`<h${boxTitle?3:2} id="sec-${hid++}">${esc(sec.heading)}</h${boxTitle?3:2}>`:'';
+  const inner=h+paras(sec.paragraphs);
+  return boxTitle?`<div class="box"><span class="box-title">${boxTitle}</span>${inner}</div>`:inner;
+ }).join('');
+ const sameParsha=cat.parsha?DATA.filter(x=>x.parsha===cat.parsha&&x.id!==id):[];
+ const related=DATA.filter(x=>x.id!==id&&x.parsha!==cat.parsha)
+  .map(x=>({x,n:x.tags.filter(t=>cat.tags.includes(t)).length}))
+  .filter(r=>r.n>=2).sort((a,b)=>b.n-a.n).slice(0,4).map(r=>r.x);
+ const resumeAt=+localStorage.getItem('haraayon-pos-'+id)||0;
+ const reportUrl='https://github.com/BRODshlomo1/haraayon-hashavui/issues/new?title='+
+  encodeURIComponent('טעות בגיליון '+cat.issue)+'&body='+
+  encodeURIComponent('גיליון '+cat.issue+' ('+(cat.parsha||'')+'):\n\n');
  app.innerHTML=`<article class="reader">
- <div class="reader-head"><div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||''))}</div>
- <div class="meta">גיליון ${it.issue} · ${esc(it.hebrewDate)} · ${esc(it.year)}${it.shabbatTimes.length?` · זמני השבת (חיפה): ${it.shabbatTimes.join(' / ')}`:''} · מקור: ${srcLabel(it.source)}</div></div>
+ <div class="reader-head"><div class="parsha">${esc(cat.parsha?('פרשת '+cat.parsha):(cat.holidays[0]||''))}</div>
+ <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}${cat.gregorianDate?' · '+esc(cat.gregorianDate.split('-').reverse().join('.')):''} · כ־${cat.readingMinutes} דקות קריאה</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
- ${it.summary?`<div class="summary"><b>תקציר (נוצר ב־AI):</b> ${esc(it.summary)}</div>`:''}
+ ${it.summary&&!shabbatMode?`<div class="summary"><b>תקציר (נוצר ב־AI):</b> ${esc(it.summary)}</div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
- <div class="reader-actions">
-  <button class="btn burg" onclick="downloadPdf('${it.id}')">הורדת PDF מקורי להדפסה</button>
-  <button class="btn ghost" onclick="window.print()">הדפסת הטקסט</button>
-  <button class="btn ghost" onclick="setClean(true)">מצב קריאה נקי</button>
+ ${shabbatMode?'':`<div class="reader-actions">
+  <button class="btn burg" onclick="downloadPdf('${id}')">PDF מקורי להדפסה</button>
+  <a class="btn ghost" href="#/shabbat/${id}">קריאה לשבת</a>
+  <button class="btn ghost" onclick="setClean(true)">קריאה נקייה</button>
   <button class="btn ghost" aria-label="הקטנת טקסט" onclick="bumpFont(-1)">א−</button>
   <button class="btn ghost" aria-label="הגדלת טקסט" onclick="bumpFont(1)">א+</button>
-  <button class="btn ghost" onclick="shareIssue('${it.id}')">שיתוף</button>
-  <button class="btn ghost" onclick="navigator.clipboard.writeText(location.href).then(()=>alert('הקישור הישיר לעלון הועתק'))">העתקת קישור</button>
-  <button class="btn ghost" data-fav="${it.id}" data-fav-label="1" onclick="toggleFav('${it.id}')">${favs.has(it.id)?'★ במועדפים':'☆ הוספה למועדפים'}</button>
-  ${remote?`<button class="btn" data-like="${it.id}" data-like-label="1" onclick="toggleLike('${it.id}')">${liked(it.id)?'♥':'♡'} ${likeCount(it.id)} לייקים</button>`:''}</div>
- ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד, ייתכן שהעלון חסר חלק.</p>':''}
- <div class="paper">
-  ${it.article.map(s=>`${s.heading?`<h2>${esc(s.heading)}</h2>`:''}${paras(s.paragraphs)}`).join('')}
-  ${it.pitgam.map(s=>`<div class="box"><span class="box-title">פתגם המלך</span>${s.heading?`<h3>${esc(s.heading)}</h3>`:''}${paras(s.paragraphs)}</div>`).join('')}
-  ${it.story.map(s=>`<div class="box"><span class="box-title">הסיפור השבועי</span>${s.heading?`<h3>${esc(s.heading)}</h3>`:''}${paras(s.paragraphs)}</div>`).join('')}
+  <button class="btn ghost" onclick="shareIssue('${id}')">שיתוף</button>
+  <button class="btn ghost" data-fav="${id}" data-fav-label="1" onclick="toggleFav('${id}')">${favs.has(id)?'★ במועדפים':'☆ מועדפים'}</button>
+  <a class="btn ghost" href="${reportUrl}" target="_blank" rel="noopener">דווח על טעות</a>
+  ${remote?`<button class="btn" data-like="${id}" data-like-label="1" onclick="toggleLike('${id}')">${liked(id)?'♥':'♡'} ${likeCount(id)} לייקים</button>`:''}</div>
+ ${resumeAt>600?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:'smooth'})">המשך מהמקום שעצרת ↓</button></p>`:''}
+ ${heads.length>1?`<nav class="toc"><b>תוכן העניינים</b><ol>${heads.map((h,i)=>`<li><a href="javascript:void(0)" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:'smooth'})">${esc(h)}</a></li>`).join('')}</ol></nav>`:''}`}
+ ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
+ <div class="paper" id="paper">
+  ${secHtml(it.article)}
+  ${secHtml(it.pitgam,'פתגם המלך')}
+  ${secHtml(it.story,'הסיפור השבועי')}
   ${it.dedications.length?`<div class="dedication">${it.dedications.map(esc).join('<br>')}</div>`:''}
  </div>
+ ${shabbatMode?'<p class="sub" style="text-align:center;margin-top:18px">שבת שלום</p>':`
+ ${sameParsha.length||related.length?`<div class="related">
+  ${sameParsha.length?`<h3>פרשת ${esc(cat.parsha)} בשנים אחרות</h3>${sameParsha.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · ${esc(x.year)} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
+  ${related.length?`<h3>עלונים קשורים</h3>${related.map(x=>`<a href="#/issue/${x.id}">גיליון ${x.issue} · פרשת ${esc(x.parsha||'')} — ${esc(x.shortTitle||x.title)}</a>`).join('')}`:''}
+ </div>`:''}
  <div class="prevnext">
-  ${prev?`<a href="#/issue/${prev.id}"><small>העלון הקודם · גיליון ${prev.issue}</small>${esc(prev.parsha||'')} — ${esc(prev.title)}</a>`:'<span></span>'}
-  ${next?`<a href="#/issue/${next.id}" style="text-align:left"><small>העלון הבא · גיליון ${next.issue}</small>${esc(next.parsha||'')} — ${esc(next.title)}</a>`:'<span></span>'}
+  ${prev?`<a href="#/issue/${prev.id}"><small>העלון הקודם · גיליון ${prev.issue}</small>${esc(prev.parsha||'')} — ${esc(prev.shortTitle||prev.title)}</a>`:'<span></span>'}
+  ${next?`<a href="#/issue/${next.id}" style="text-align:left"><small>העלון הבא · גיליון ${next.issue}</small>${esc(next.parsha||'')} — ${esc(next.shortTitle||next.title)}</a>`:'<span></span>'}
  </div>
  ${remote?`<section class="comments"><h2>תגובות</h2>
-  <div id="clist">${(comments[it.id]||[]).map(c=>`<div class="comment"><b>${esc(c.name||'אורח')}</b> <time>${new Date(c.created_at).toLocaleDateString('he-IL')}</time><div>${esc(c.body)}</div></div>`).join('')||'<p class="sub">עדיין אין תגובות. היו הראשונים.</p>'}</div>
+  <div id="clist">${(comments[id]||[]).map(c=>`<div class="comment"><b>${esc(c.name||'אורח')}</b> <time>${new Date(c.created_at).toLocaleDateString('he-IL')}</time><div>${esc(c.body)}</div></div>`).join('')||'<p class="sub">עדיין אין תגובות. היו הראשונים.</p>'}</div>
   <input id="cname" placeholder="השם שלכם (לא חובה)">
   <textarea id="cbody" rows="3" placeholder="כתבו תגובה על העלון…"></textarea>
-  <button class="btn burg" onclick="addComment('${it.id}')">שליחת תגובה</button>
- </section>`:''}
- </section></article>`;
+  <button class="btn burg" onclick="addComment('${id}')">שליחת תגובה</button>
+ </section>`:''}`}
+ </article>`;
+ document.body.classList.toggle('shabbat',shabbatMode);
+ const hl=new URLSearchParams((location.hash.split('?')[1]||'')).get('hl');
+ if(hl)highlightInPaper(hl);
+}
+function highlightInPaper(q){
+ const paper=$('#paper');if(!paper)return;
+ const parsed=parseQuery(q);
+ const terms=[...parsed.phrases,...parsed.tokens.flatMap(tokenVariants)].filter(t=>t.length>=2);
+ const walker=document.createTreeWalker(paper,NodeFilter.SHOW_TEXT);
+ let node;
+ while(node=walker.nextNode()){
+  const n=norm(node.textContent);
+  for(const t of terms){
+   const i=wordPos(n,t);
+   if(i>=0){
+    const {map}=normWithMap(node.textContent);
+    const a=map[i]??i,b=map[Math.min(i+t.length,map.length-1)]??a+t.length;
+    const mark=document.createElement('mark');
+    const mid=node.splitText(a);mid.splitText(Math.max(1,b-a));
+    mark.textContent=mid.textContent;mid.replaceWith(mark);
+    mark.scrollIntoView({block:'center'});
+    return;
+   }
+  }
+ }
 }
 async function addComment(id){
  const body=$('#cbody').value.trim(),name=$('#cname').value.trim()||'אורח';
@@ -386,35 +529,53 @@ async function addComment(id){
  (comments[id]=comments[id]||[]).push(c);if(!remote)saveLocal();render();
 }
 function shareIssue(id){
- const it=DATA.find(x=>x.id===id),url=location.href;
+ const it=byId(id),url=location.href;
  const text=`הרעיון השבועי · גיליון ${it.issue} · פרשת ${it.parsha||''} — ${it.title}`;
  if(navigator.share)navigator.share({title:text,text,url});
  else navigator.clipboard.writeText(text+'\n'+url).then(()=>alert('הקישור הועתק'));
 }
 function randomIssue(){location.hash='#/issue/'+DATA[Math.floor(Math.random()*DATA.length)].id}
-function cleanCards(items,sec,fallback){
- return `<div class="clean-list">${items.map(it=>{
-  const s=it[sec][0];
-  const opening=(s.paragraphs[0]||'').slice(0,240);
+let secFilter={q:'',year:'',parsha:''};
+function secBar(kind){
+ const years=filterVals('year'),parshas=filterVals('parsha');
+ return `<div class="searchbar">
+  <div class="search-wrap"><input type="search" placeholder="חיפוש…" value="${esc(secFilter.q)}"
+   oninput="secFilter.q=this.value;renderSecList('${kind}')"></div>
+  <select onchange="secFilter.year=this.value;renderSecList('${kind}')">
+   <option value="">כל השנים</option>${years.map(y=>`<option ${secFilter.year===y?'selected':''}>${esc(y)}</option>`).join('')}</select>
+  <select onchange="secFilter.parsha=this.value;renderSecList('${kind}')">
+   <option value="">כל הפרשות</option>${parshas.map(y=>`<option ${secFilter.parsha===y?'selected':''}>${esc(y)}</option>`).join('')}</select>
+ </div><div id="secList"></div>`;
+}
+function renderSecList(kind){
+ const el=$('#secList');if(!el)return;
+ const key=kind==='story'?'storyCard':'pitgamCard';
+ const q=norm(secFilter.q);
+ const r=DATA.filter(x=>x[key]&&(x[key].opening||x[key].heading))
+  .filter(x=>!secFilter.year||x.year===secFilter.year)
+  .filter(x=>!secFilter.parsha||x.parsha===secFilter.parsha)
+  .filter(x=>!q||norm(x[key].heading+' '+x[key].opening+' '+x.parsha).includes(q));
+ el.innerHTML=r.length?`<p class="sub">${r.length} תוצאות</p><div class="clean-list">${r.map(it=>{
+  const c=it[key];
   return `<a class="clean-card" href="#/issue/${it.id}">
-   <h3>${esc(s.heading||fallback)}</h3>
-   <p>${esc(opening)}${(s.paragraphs[0]||'').length>240?'…':''}</p>
-   <span class="clean-meta">גיליון ${it.issue}${it.parsha?' · פרשת '+esc(it.parsha):''} · לקריאה בעלון ←</span>
-  </a>`}).join('')}</div>`;
+   <h3>${esc(c.heading||(kind==='story'?'הסיפור השבועי':'פתגם המלך'))}</h3>
+   <p>${esc(c.opening)}${c.opening.length>=240?'…':''}</p>
+   <span class="clean-meta">גיליון ${it.issue}${it.parsha?' · פרשת '+esc(it.parsha):''} · ${esc(it.year)} · לקריאה בעלון ←</span></a>`}).join('')}</div>`
+  :'<div class="empty">לא נמצאו תוצאות.</div>';
 }
 function stories(){
- const r=DATA.filter(x=>x.story.length&&x.story[0].paragraphs.join('').trim());
- app.innerHTML=`<h2 class="section">אינדקס הסיפורים</h2><p class="sub">${r.length} סיפורים שבועיים</p>${cleanCards(r,'story','הסיפור השבועי')}`;
+ app.innerHTML=`<h2 class="section">אינדקס הסיפורים</h2><p class="sub">הסיפורים השבועיים מהעלונים</p>${secBar('story')}`;
+ renderSecList('story');
 }
 function pitgamim(){
- const r=DATA.filter(x=>x.pitgam.length&&x.pitgam[0].paragraphs.join('').trim());
- app.innerHTML=`<h2 class="section">פתגמי המלך</h2><p class="sub">${r.length} פתגמים מהרבי</p>${cleanCards(r,'pitgam','פתגם המלך')}`;
+ app.innerHTML=`<h2 class="section">פתגמי המלך</h2><p class="sub">פתגמים מהרבי</p>${secBar('pitgam')}`;
+ renderSecList('pitgam');
 }
 function timeline(){
  const byYear={};DATA.forEach(it=>{(byYear[it.year]=byYear[it.year]||[]).push(it)});
  app.innerHTML=`<h2 class="section">ציר זמן</h2><p class="sub">העלונים שנה אחר שנה, גיליון אחר גיליון</p>
  <div class="timeline">${Object.entries(byYear).map(([y,items])=>`<div class="tl-year">${esc(y)} · ${items.length} עלונים</div>
-  ${items.map(it=>`<div class="tl-item"><b>גיליון ${it.issue}</b><a href="#/issue/${it.id}">פרשת ${esc(it.parsha||it.holidays[0]||'')} — ${esc(it.title)}</a><span class="sub">${esc(it.hebrewDate)}</span></div>`).join('')}`).join('')}</div>`;
+  ${items.map(it=>`<div class="tl-item"><b>גיליון ${it.issue}</b><a href="#/issue/${it.id}">פרשת ${esc(it.parsha||it.holidays[0]||'')} — ${esc(it.shortTitle||it.title)}</a><span class="sub">${esc(it.hebrewDate)}</span></div>`).join('')}`).join('')}</div>`;
 }
 function favorites(){
  const r=DATA.filter(x=>favs.has(x.id));
@@ -435,20 +596,225 @@ function settingsPage(){
   ${chk('showSummary','הצגת תקצירים בכרטיסים')}
   ${chk('showCover','הצגת תמונת חזית בכרטיסים')}
   <label class="set-row"><span>מיון ברירת מחדל</span>${sel('sort',[['new','מהחדש לישן'],['old','מהישן לחדש'],...(remote?[['likes','הכי אהובים']]:[])])}</label>
-  <button class="btn ghost" onclick="resetSettings()">איפוס הגדרות</button>
+  <label class="set-row"><span>צפיפות כרטיסים</span>${sel('density',[['normal','רגילה'],['compact','קומפקטית']])}</label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+   <button class="btn ghost" onclick="exportSettings()">ייצוא מועדפים והגדרות</button>
+   <label class="btn ghost" style="cursor:pointer">ייבוא<input type="file" accept=".json,application/json" hidden onchange="importSettings(this)"></label>
+   <button class="btn ghost" onclick="resetSettings()">איפוס הגדרות</button>
+  </div>
  </div>`;
+}
+
+
+function missingPage(){
+ const have=new Set(DATA.map(x=>x.issue));
+ const lo=Math.min(...have),hi=Math.max(...have);
+ const missing=[];for(let n=lo;n<=hi;n++)if(!have.has(n))missing.push(n);
+ app.innerHTML=`<h2 class="section">חסרים בארכיון</h2>
+ <p class="sub">בארכיון ${DATA.length} עלונים מתוך ${hi-lo+1} בטווח ${lo}–${hi}. חסרים ${missing.length} גיליונות:</p>
+ <div class="missing-list">${missing.map(n=>`<span>גיליון ${n}</span>`).join('')}</div>
+ <p>יש לכם אחד מהם כ־PDF? נשמח לקבל אותו ולהוסיף לארכיון.</p>
+ <a class="btn burg" target="_blank" rel="noopener"
+  href="https://github.com/BRODshlomo1/haraayon-hashavui/issues/new?title=${encodeURIComponent('גיליון חסר לארכיון')}">שליחת גיליון חסר</a>`;
+}
+function aboutPage(){
+ app.innerHTML=`<h2 class="section">אודות</h2>
+ <div class="paper" style="max-width:720px;margin:0 auto">
+ <p><b>הרעיון השבועי</b> הוא עלון שבועי בדרכי החסידות, מהנלמד בכולל תפארת מנחם – ליובאוויטש נוף הגליל, על ידי הרב דוד טייכטל, רב בית הכנסת ובית המדרש תפארת מנחם – חב״ד נוף הגליל.</p>
+ <p>בכל עלון מאמר על פרשת השבוע והמועד, „פתגם המלך” וסיפור שבועי. האתר מאגד את העלונים לקריאה, חיפוש והדפסת הקובץ המקורי.</p>
+ <p>העלונים מוקדשים לעילוי נשמת הרה״ח מוה״ר חיים מנחם ע״ה בן הרה״ג הרה״ח ישכר שלמה הי״ד טייכטל ולע״נ מרת חי׳ פייגל בת הרה״ח יהודה טרייטל ע״ה.</p>
+ <p><a href="#/missing" style="text-decoration:underline">גיליונות חסרים בארכיון</a> · <a href="feed.xml" style="text-decoration:underline">RSS לעלונים חדשים</a></p>
+ </div>`;
+}
+async function sourcesPage(){
+ app.innerHTML=`<h2 class="section">אינדקס מראי מקומות</h2><p class="sub">אזכורי מקורות כפי שהם מופיעים בעלונים</p><div id="srcList"><div class="loading">טוען…</div></div>`;
+ if(!SOURCES){try{SOURCES=await(await fetch('sources.json')).json()}catch(e){SOURCES=[]}}
+ if(location.hash!=='#/sources')return;
+ const types=[...new Set(SOURCES.map(x=>x.type))];
+ const el=$('#srcList');
+ el.innerHTML=`<div class="searchbar"><div class="search-wrap">
+   <input type="search" id="srcQ" placeholder="חיפוש מקור…"></div>
+  <select id="srcType"><option value="">כל הסוגים</option>${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+  <div id="srcResults"></div>`;
+ const draw=()=>{
+  const q=norm($('#srcQ').value),t=$('#srcType').value;
+  const r=SOURCES.filter(x=>(!t||x.type===t)&&(!q||norm(x.label+' '+x.context).includes(q))).slice(0,200);
+  $('#srcResults').innerHTML=`<p class="sub">${r.length} אזכורים</p><div class="clean-list">${r.map(x=>`
+   <a class="clean-card" href="#/issue/${x.id}"><h3>${esc(x.label)}</h3>
+   <p>${esc(x.context)}</p>
+   <span class="clean-meta">${esc(x.type)} · גיליון ${x.issue}${x.parsha?' · פרשת '+esc(x.parsha):''}</span></a>`).join('')}</div>`;
+ };
+ $('#srcQ').oninput=draw;$('#srcType').onchange=draw;draw();
+}
+function bookletPage(){
+ const sel=DATA.filter(x=>booklet.has(x.id));
+ app.innerHTML=`<h2 class="section">חוברת להדפסה</h2>
+ <p class="sub">בחרו עלונים, ואז הדפיסו את כולם כחוברת אחת (או שמרו כ־PDF מהדפדפן). נבחרו ${sel.length}.</p>
+ ${sel.length?`<p><button class="btn burg" onclick="printBooklet()">הדפסת החוברת (${sel.length} עלונים)</button>
+ <button class="btn ghost" onclick="booklet.clear();localStorage.setItem('haraayon-booklet','[]');render()">ניקוי הבחירה</button></p>`:''}
+ <div class="booklet-pick">${[...DATA].reverse().map(it=>`
+  <label><input type="checkbox" ${booklet.has(it.id)?'checked':''}
+   onchange="this.checked?booklet.add('${it.id}'):booklet.delete('${it.id}');localStorage.setItem('haraayon-booklet',JSON.stringify([...booklet]));render()">
+  <span><b>גיליון ${it.issue}</b> · פרשת ${esc(it.parsha||'')} · ${esc(it.year)} — ${esc(it.shortTitle||it.title)}</span></label>`).join('')}</div>`;
+}
+async function printBooklet(){
+ const items=DATA.filter(x=>booklet.has(x.id));
+ if(!items.length)return;
+ app.innerHTML='<div class="loading">מכין חוברת…</div>';
+ let html='<h2 class="section">הרעיון השבועי — חוברת</h2>';
+ for(const cat of items){
+  const it=await loadIssue(cat.id);
+  html+=`<article class="reader" style="page-break-after:always">
+   <div class="reader-head"><div class="parsha">פרשת ${esc(cat.parsha||'')}</div>
+   <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}</div></div>
+   <h1>${esc(it.title)}</h1><div class="paper">
+   ${it.article.map(x=>`${x.heading?`<h2>${esc(x.heading)}</h2>`:''}${paras(x.paragraphs)}`).join('')}
+   ${it.pitgam.map(x=>`<div class="box"><span class="box-title">פתגם המלך</span>${x.heading?`<h3>${esc(x.heading)}</h3>`:''}${paras(x.paragraphs)}</div>`).join('')}
+   ${it.story.map(x=>`<div class="box"><span class="box-title">הסיפור השבועי</span>${x.heading?`<h3>${esc(x.heading)}</h3>`:''}${paras(x.paragraphs)}</div>`).join('')}
+   </div></article>`;
+ }
+ app.innerHTML=html+'<p style="text-align:center"><button class="btn burg" onclick="window.print()">הדפסה / שמירה כ־PDF</button></p>';
+ window.scrollTo(0,0);
+}
+// ---- admin ----
+function adminPage(){
+ const have=new Set(DATA.map(x=>x.issue));
+ const lo=Math.min(...have),hi=Math.max(...have);
+ const missing=[];for(let n=lo;n<=hi;n++)if(!have.has(n))missing.push(n);
+ const byYear={};DATA.forEach(x=>byYear[x.year]=(byYear[x.year]||0)+1);
+ const recent=recentSearches();
+ app.innerHTML=`<h2 class="section">מנהל</h2><p class="sub">סטטיסטיקות הארכיון והעלאת עלון חדש</p>
+ <div class="admin">
+  <h3>סטטיסטיקות</h3>
+  <div class="statgrid">
+   <div class="stat"><b>${DATA.length}</b><span>עלונים</span></div>
+   <div class="stat"><b>${lo}–${hi}</b><span>טווח גיליונות</span></div>
+   <div class="stat"><b>${missing.length}</b><span>חסרים</span></div>
+   <div class="stat"><b>${DATA.filter(x=>x.storyCard).length}</b><span>סיפורים</span></div>
+   <div class="stat"><b>${DATA.filter(x=>x.pitgamCard).length}</b><span>פתגמי המלך</span></div>
+   <div class="stat"><b>${favs.size}</b><span>מועדפים במכשיר</span></div>
+  </div>
+  <p class="note">לפי שנים: ${Object.entries(byYear).map(([y,n])=>esc(y)+' — '+n).join(' · ')}</p>
+  <p class="note">הגיליון האחרון: ${hi}. הבא הצפוי: ${hi+1}.</p>
+  ${recent.length?`<p class="note">חיפושים אחרונים במכשיר זה: ${recent.map(esc).join(', ')}</p>`:''}
+  <p class="note"><a href="#/missing" style="text-decoration:underline">רשימת הגיליונות החסרים</a></p>
+
+  <h3>העלאת עלון חדש</h3>
+  <p class="note">הקובץ והטוקן נשארים בדפדפן שלכם בלבד. הטוקן לא נשלח לשום שרת חוץ מ־GitHub,
+  ולא נשמר אלא אם סימנתם לשמור אותו במכשיר זה. צריך טוקן GitHub עם הרשאת כתיבה למאגר
+  haraayon-hashavui (Contents: Read and write).</p>
+  <label>קובץ PDF של העלון</label>
+  <input type="file" id="admFile" accept="application/pdf">
+  <div class="row">
+   <div><label>מספר גיליון</label><input type="text" id="admIssue" inputmode="numeric" value="${hi+1}"></div>
+   <div><label>פרשה</label><input type="text" id="admParsha" placeholder="למשל: וארא"></div>
+  </div>
+  <div class="row">
+   <div><label>תאריך עברי</label><input type="text" id="admDate" placeholder="למשל: א׳ שבט"></div>
+   <div><label>שנה</label><input type="text" id="admYear" value="תשפ&quot;ז"></div>
+  </div>
+  <label>כותרת המאמר</label>
+  <input type="text" id="admTitle" placeholder="כותרת העלון">
+  <label>תקציר (נוצר ב־AI או ידני)</label>
+  <textarea id="admSummary" rows="3"></textarea>
+  <label>טוקן GitHub (רק בדפדפן שלכם)</label>
+  <input type="password" id="admToken" autocomplete="off" placeholder="github_pat_…"
+   value="${esc(localStorage.getItem('haraayon-gh-token')||'')}">
+  <label style="font-weight:400"><input type="checkbox" id="admSaveToken" style="width:20px;height:20px;vertical-align:middle"
+   ${localStorage.getItem('haraayon-gh-token')?'checked':''}> לשמור את הטוקן במכשיר זה</label>
+  <div>
+   <button class="btn burg" onclick="adminUpload()">העלאת העלון לאתר</button>
+   <button class="btn ghost" onclick="adminPackage()">הורדת חבילה מוכנה בלבד</button>
+  </div>
+  <div id="adminStatus" role="status"></div>
+  <p class="note">מה קורה בהעלאה: ה־PDF נשמר במאגר, נוצר עמוד קריאה בסיסי, והעלון נוסף לקטלוג ולחיפוש.
+  חילוץ מדורים מלא, תקציר AI ותמונת חזית נעשים בעדכון הבא מהמחשב.</p>
+ </div>`;
+}
+function admStatus(t){const el=$('#adminStatus');if(el)el.textContent=t}
+async function adminPrepare(){
+ const file=$('#admFile').files[0];
+ if(!file)throw new Error('בחרו קובץ PDF');
+ const issue=+$('#admIssue').value,parsha=$('#admParsha').value.trim(),
+  hebrewDate=$('#admDate').value.trim(),year=$('#admYear').value.trim(),
+  title=$('#admTitle').value.trim()||('פרשת '+parsha),
+  summary=$('#admSummary').value.trim();
+ if(!issue||!parsha)throw new Error('חסר מספר גיליון או פרשה');
+ if(DATA.some(x=>x.issue===issue))throw new Error('גיליון '+issue+' כבר קיים בארכיון');
+ const buf=new Uint8Array(await file.arrayBuffer());
+ let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode(...buf.subarray(i,i+32768));
+ const b64=btoa(bin);
+ const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))]
+  .map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,8);
+ const id=issue+'-'+hash;
+ const cat={id,issue,issuePrinted:issue,parsha,chumash:'',year,title,subtitle:'',summary,
+  tags:[],holidays:[],cover:'',incomplete:false,chars:0,pages:0,hebrewDate,
+  gregorianDate:'',shortTitle:title,headings:[],storyCard:null,pitgamCard:null,readingMinutes:5};
+ const full={id,issue,parsha,chumash:'',year,title,subtitle:'',summary,hebrewDate,gregorianDate:'',
+  article:[{heading:'',paragraphs:['העלון המלא זמין בקובץ ה־PDF המקורי.']}],
+  pitgam:[],story:[],dedications:[],shabbatTimes:[],incomplete:false,tags:[],holidays:[]};
+ return {file,id,cat,full,b64,issue,parsha};
+}
+async function ghPut(token,path,content,message){
+ const url='https://api.github.com/repos/BRODshlomo1/haraayon-hashavui/contents/'+path;
+ const head=await fetch(url,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+ const sha=head.ok?(await head.json()).sha:undefined;
+ const r=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,
+  Accept:'application/vnd.github+json','Content-Type':'application/json'},
+  body:JSON.stringify({message,content:btoa(unescape(encodeURIComponent(content))),...(sha?{sha}:{})})});
+ if(!r.ok)throw new Error('GitHub '+r.status+': '+(await r.text()).slice(0,200));
+ return r.json();
+}
+async function adminUpload(){
+ try{
+  admStatus('מכין את העלון…');
+  const token=$('#admToken').value.trim();
+  if(!token)throw new Error('הזינו טוקן GitHub, או השתמשו בהורדת חבילה');
+  if($('#admSaveToken').checked)localStorage.setItem('haraayon-gh-token',token);
+  else localStorage.removeItem('haraayon-gh-token');
+  const p=await adminPrepare();
+  admStatus('מעלה PDF…');
+  await ghPut(token,'pdfs-b64/'+p.id+'.txt',p.b64,'גיליון '+p.issue+' PDF');
+  admStatus('מעלה עמוד קריאה…');
+  await ghPut(token,'issues/'+p.id+'.json',JSON.stringify(p.full),'גיליון '+p.issue+' תוכן');
+  admStatus('מעדכן קטלוג…');
+  const catalog=[...DATA,p.cat].sort((a,b)=>a.issue-b.issue);
+  await ghPut(token,'catalog.json',JSON.stringify(catalog),'גיליון '+p.issue+' קטלוג');
+  admStatus('העלון עלה. האתר יתעדכן בעוד דקה־שתיים: גיליון '+p.issue+' פרשת '+p.parsha);
+ }catch(e){admStatus('שגיאה: '+e.message)}
+}
+async function adminPackage(){
+ try{
+  const p=await adminPrepare();
+  const pkg={catalogEntry:p.cat,issueFile:p.full,pdfBase64File:'pdfs-b64/'+p.id+'.txt',pdfBase64:p.b64};
+  const blob=new Blob([JSON.stringify(pkg,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='haraayon-'+p.issue+'-package.json';a.click();
+  admStatus('החבילה ירדה. אפשר להעלות אותה למאגר או לשלוח לעדכון מהמחשב.');
+ }catch(e){admStatus('שגיאה: '+e.message)}
 }
 
 const scrollByHash={};let lastHash=null;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 function render(preserve){
  const h=location.hash||'#/';
+ document.body.classList.toggle('shabbat',h.startsWith('#/shabbat/'));
  if(lastHash!==null)scrollByHash[lastHash]=scrollY;
+ if(h.startsWith('#/issue/')&&lastHash&&lastHash.startsWith('#/issue/')===false){}
+ const prevIssue=(lastHash||'').match(/^#\/issue\/([^?]+)/);
+ if(prevIssue)localStorage.setItem('haraayon-pos-'+prevIssue[1],scrollY);
  const sameRoute=preserve||h===lastHash;
  const keepY=sameRoute?scrollY:(scrollByHash[h]||0);
  const draftName=$('#cname')?.value,draftBody=$('#cbody')?.value;
- if(h.startsWith('#/issue/'))reader(h.slice(8));
- else if(h==='#/all')all();
+ readUrlState();
+ if(h.startsWith('#/issue/'))reader(h.slice(8).split('?')[0]);
+ else if(h.startsWith('#/shabbat/'))reader(h.slice(10).split('?')[0],true);
+ else if(h.startsWith('#/all'))all();
+ else if(h==='#/missing')missingPage();
+ else if(h==='#/about')aboutPage();
+ else if(h==='#/sources')sourcesPage();
+ else if(h==='#/booklet')bookletPage();
+ else if(h==='#/admin')adminPage();
  else if(h==='#/stories')stories();
  else if(h==='#/pitgamim')pitgamim();
  else if(h==='#/timeline')timeline();
@@ -457,8 +823,10 @@ function render(preserve){
  else home();
  observeCovers();
  if(draftBody!==undefined&&$('#cbody')){$('#cbody').value=draftBody;if($('#cname'))$('#cname').value=draftName||''}
- window.scrollTo(0,h.startsWith('#/issue/')&&!sameRoute?0:keepY);
+ window.scrollTo(0,(h.startsWith('#/issue/')||h.startsWith('#/shabbat/'))&&!sameRoute?0:keepY);
  lastHash=h;updateProgress();markBottomNav();if(!h.startsWith('#/issue/'))setClean(false);
+ const titles={'#/':'הרעיון השבועי — ארכיון העלונים','#/all':'כל העלונים — הרעיון השבועי','#/stories':'סיפורים — הרעיון השבועי','#/pitgamim':'פתגמי המלך — הרעיון השבועי','#/admin':'מנהל — הרעיון השבועי','#/about':'אודות — הרעיון השבועי'};
+ document.title=titles[h.split('?')[0]]||'הרעיון השבועי — ארכיון העלונים';
 }
 window.addEventListener('hashchange',render);
 $('#themeBtn').onclick=()=>{SET.theme=document.body.classList.contains('dark')?'light':'dark';applySettings()};
@@ -521,5 +889,7 @@ addEventListener('touchend',e=>{
  const target=dx<0?DATA[idx+1]:DATA[idx-1];
  if(target)location.hash='#/issue/'+target.id;
 },{passive:true});
-(async()=>{try{DATA=await(await fetch('data.json?v=20261231b')).json();await loadSocial();render()}
+(async()=>{try{DATA=await(await fetch('catalog.json')).json();await loadSocial();render();
+ if('requestIdleCallback' in window)requestIdleCallback(()=>ensureSearch().catch(()=>{}),{timeout:4000});
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});}
 catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את נתוני העלונים.</div>'}})();

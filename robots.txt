@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://brodshlomo1.github.io/haraayon-hashavui/sitemap.xml
