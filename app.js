@@ -1,4 +1,16 @@
 const $=s=>document.querySelector(s), app=$('#app');
+// תג Powered by Netlify מוזרק על ידי Netlify ומסתיר את הניווט התחתון במובייל.
+// כיבויו נעשה בהגדרות הפרויקט בחשבון Netlify; כאן רק מרימים את הניווט מעליו כל עוד הוא נראה.
+(function(){
+ const sync=()=>{
+  const f=document.getElementById('nl-badge-frame');
+  const visible=!!f&&getComputedStyle(f).display!=='none'&&getComputedStyle(f).visibility!=='hidden'&&f.getBoundingClientRect().height>0;
+  document.body.classList.toggle('netlify-badge',visible);
+ };
+ sync();
+ new MutationObserver(sync).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']});
+ setInterval(sync,2000);
+})();
 // אחסון בטוח: במצב פרטי/מכסה מלאה localStorage עלול לזרוק — האתר לא ייפול בגלל זה
 const store={
  get(k){try{return localStorage.getItem(k)}catch(_){return null}},
