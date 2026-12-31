@@ -72,7 +72,7 @@ async function downloadPdf(id){
 }
 
 // ---- personal settings (saved in browser) ----
-const DEFSET={fs:18,font:'serif',theme:'auto',width:720,lh:1.8,showSummary:true,showCover:true,sort:'new',density:'normal'};
+const DEFSET={fs:18,font:'serif',theme:'auto',width:720,lh:1.8,showSummary:true,showCover:true,sort:'new',density:'normal',showSumArticle:true,showSumPitgam:true,showSumStory:true,showReaderSummary:true,showTags:true,accent:'orange'};
 let SET={...DEFSET,...JSON.parse(localStorage.getItem('haraayon-settings')||'{}')};
 function applySettings(){
  document.documentElement.style.setProperty('--fs',SET.fs+'px');
@@ -82,6 +82,8 @@ function applySettings(){
  const dark=SET.theme==='dark'||(SET.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
  document.body.classList.toggle('dark',dark);
  document.body.classList.toggle('compact',SET.density==='compact');
+ document.body.classList.toggle('spacious',SET.density==='spacious');
+ document.documentElement.style.setProperty('--orange',SET.accent==='burgundy'?'#a8324a':SET.accent==='gold'?'#c9962e':'#e8913a');
  localStorage.setItem('haraayon-settings',JSON.stringify(SET));
 }
 function setSetting(k,v){if(['fs','width','lh'].includes(k))v=+v;SET[k]=v;applySettings();if(k==='sort')filters.sort=v;render()}
@@ -305,6 +307,13 @@ function suggestKey(e,input){
 }
 function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};filterPick='';syncUrl();render()}
 
+function summaryPartsHtml(it){
+ const p=it.summaryParts||{};
+ const rows=[['showSumArticle','הרעיון',p.article],['showSumPitgam','פתגם המלך',p.pitgam],['showSumStory','הסיפור',p.story]]
+  .filter(([k,,v])=>SET[k]&&v&&String(v).trim());
+ if(!rows.length)return SET.showSumArticle&&it.summary?`<p class="sum-part"><b class="sum-head">הרעיון</b> ${esc(it.summary)}</p>`:'';
+ return rows.map(([,label,v])=>`<p class="sum-part"><b class="sum-head">${label}</b> ${esc(v)}</p>`).join('');
+}
 function card(it,i=0,snips=null){
  const snippet=it.summary||it.subtitle||'';
  const hl=filters.q.trim()?('?hl='+encodeURIComponent(filters.q.trim())):'';
@@ -315,8 +324,8 @@ function card(it,i=0,snips=null){
   <div class="card-top"><span class="issue">גיליון ${it.issue??''}</span>
    <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
    <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}${it.gregorianDate?' · '+esc(it.gregorianDate.split('-').reverse().join('.')):''}</div></div>
-  <div class="card-body"><h3>${esc(it.shortTitle||it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(x=>`<a class="snip" href="#/issue/${it.id}${hl}">${typeof x==='object'?(x.html||esc(x.text||'')):x}</a>`).join(''):(SET.showSummary?`<p class="card-summary"><b>תקציר (נוצר ב־AI):</b> ${esc(snippet)}</p>`:'')}
-   <div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
+  <div class="card-body"><h3>${esc(it.shortTitle||it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(x=>`<a class="snip" href="#/issue/${it.id}${hl}">${typeof x==='object'?(x.html||esc(x.text||'')):x}</a>`).join(''):(SET.showSummary?`<div class="card-summary"><div class="sum-title">תקציר</div>${summaryPartsHtml(it)}<div class="ai-note">נוצר באמצעות AI</div></div>`:'')}
+   ${SET.showTags?`<div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}</div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
    <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF</button>
    <button class="btn ghost" onclick="toggleBooklet('${it.id}')" title="הוספה לחוברת">חוברת</button>
@@ -458,7 +467,7 @@ async function reader(id,shabbatMode=false){
  <div class="reader-head"><div class="parsha">${esc(cat.parsha?('פרשת '+cat.parsha):(cat.holidays[0]||''))}</div>
  <div class="meta">גיליון ${cat.issue} · ${esc(cat.hebrewDate)} · ${esc(cat.year)}${cat.gregorianDate?' · '+esc(cat.gregorianDate.split('-').reverse().join('.')):''} · כ־${cat.readingMinutes} דקות קריאה</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
- ${it.summary&&!shabbatMode?`<div class="summary"><b>תקציר (נוצר ב־AI):</b> ${esc(it.summary)}</div>`:''}
+ ${SET.showReaderSummary&&!shabbatMode&&(it.summaryParts||it.summary)?`<div class="summary"><div class="sum-title">תקציר</div>${summaryPartsHtml({...cat,...it})}<div class="ai-note">נוצר באמצעות AI</div></div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
  ${shabbatMode?'':`<div class="reader-actions">
   <button class="btn burg" onclick="downloadPdf('${id}')">PDF מקורי להדפסה</button>
@@ -594,9 +603,15 @@ function settingsPage(){
   <label class="set-row"><span>רוחב קריאה</span>${sel('width',[['680','צר'],['820','רגיל'],['980','רחב']])}</label>
   <label class="set-row"><span>ריווח שורות</span>${sel('lh',[['1.6','צפוף'],['1.85','רגיל'],['2.1','מרווח']])}</label>
   ${chk('showSummary','הצגת תקצירים בכרטיסים')}
+  ${chk('showSumArticle','בתקציר: הרעיון / המאמר')}
+  ${chk('showSumPitgam','בתקציר: פתגם המלך')}
+  ${chk('showSumStory','בתקציר: הסיפור')}
+  ${chk('showReaderSummary','הצגת תקציר בראש העלון')}
+  ${chk('showTags','הצגת תגיות נושא בכרטיסים')}
   ${chk('showCover','הצגת תמונת חזית בכרטיסים')}
   <label class="set-row"><span>מיון ברירת מחדל</span>${sel('sort',[['new','מהחדש לישן'],['old','מהישן לחדש'],...(remote?[['likes','הכי אהובים']]:[])])}</label>
-  <label class="set-row"><span>צפיפות כרטיסים</span>${sel('density',[['normal','רגילה'],['compact','קומפקטית']])}</label>
+  <label class="set-row"><span>צפיפות כרטיסים</span>${sel('density',[['spacious','מרווחת'],['normal','רגילה'],['compact','קומפקטית']])}</label>
+  <label class="set-row"><span>צבע הדגשה</span>${sel('accent',[['orange','כתום העלון'],['burgundy','בורדו'],['gold','זהב']])}</label>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
    <button class="btn ghost" onclick="exportSettings()">ייצוא מועדפים והגדרות</button>
    <label class="btn ghost" style="cursor:pointer">ייבוא<input type="file" accept=".json,application/json" hidden onchange="importSettings(this)"></label>
