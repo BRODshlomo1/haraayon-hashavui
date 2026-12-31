@@ -479,3 +479,9 @@ body.bg-darkpaper{--bg:#1d1712;--card:#2a211a;--paper:#241c16;--ink:#f2e7d8;--mu
 .float-actions{display:flex!important;position:fixed;top:auto!important;bottom:calc(72px + env(safe-area-inset-bottom));left:50%!important;right:auto!important;transform:translateX(-50%)!important;flex-direction:row;flex-wrap:nowrap;gap:6px;padding:7px 10px;width:max-content;max-width:calc(100vw - 16px);overflow-x:auto;overflow-y:hidden;border-radius:999px;background:color-mix(in srgb,var(--paper) 78%,transparent);backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--orange) 45%,transparent);box-shadow:0 12px 32px rgba(61,10,20,.18);opacity:1;z-index:65}
 .float-actions button{flex:0 0 auto;min-width:52px;min-height:52px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:5px 8px}
 #toTop{bottom:calc(152px + env(safe-area-inset-bottom))!important;inset-inline-end:14px;z-index:80;pointer-events:auto}
+
+/* כותרת: ריבוע הסמל תואם לגובה השם ושורת המשנה */
+.brand{align-items:center!important;gap:10px}
+.brand-logo{width:40px!important;height:40px!important;flex:0 0 40px;object-fit:contain;border-radius:9px}
+.brand-text{justify-content:center;min-height:40px}
+@media(max-width:640px){.brand-logo{width:36px!important;height:36px!important;flex-basis:36px}.brand-text{min-height:36px}}
