@@ -35,6 +35,37 @@ function ensureSearch(){
 }
 const byId=id=>DATA.find(x=>x.id===id);
 const cfg=window.HARAAYON_CONFIG||{}, remote=!!(cfg.supabaseUrl&&cfg.supabaseAnonKey);
+// ---- מדידת כניסות (Cloudflare Web Analytics / Google Analytics 4) ----
+// נטען רק אם הוזן מזהה ב-config.js. בלי מזהה — שום סקריפט חיצוני לא נטען.
+const analyticsOn=!!(cfg.cloudflareAnalyticsToken||cfg.gaMeasurementId);
+(function initAnalytics(){
+ if(cfg.cloudflareAnalyticsToken){
+  const sc=document.createElement('script');sc.defer=true;
+  sc.src='https://static.cloudflareinsights.com/beacon.min.js';
+  sc.setAttribute('data-cf-beacon',JSON.stringify({token:cfg.cloudflareAnalyticsToken,spa:true}));
+  document.head.appendChild(sc);
+ }
+ if(cfg.gaMeasurementId){
+  const sc=document.createElement('script');sc.async=true;
+  sc.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(cfg.gaMeasurementId);
+  document.head.appendChild(sc);
+  window.dataLayer=window.dataLayer||[];
+  window.gtag=function(){dataLayer.push(arguments)};
+  gtag('js',new Date());
+  gtag('config',cfg.gaMeasurementId,{send_page_view:false});
+ }
+})();
+let lastTrackedHash=null;
+function trackPage(){
+ if(!analyticsOn)return;
+ const h=location.hash||'#/';
+ if(h===lastTrackedHash)return;
+ lastTrackedHash=h;
+ // Cloudflare beacon עם spa:true עוקב אחרי שינויי נתיב בעצמו.
+ if(cfg.gaMeasurementId&&window.gtag){
+  gtag('event','page_view',{page_path:'/'+h,page_location:location.href,page_title:document.title});
+ }
+}
 const clientId=store.get('haraayon-client')||(()=>{const id=Math.random().toString(36).slice(2);store.set('haraayon-client',id);return id})();
 const esc=s=>String(s&&typeof s==='object'?(s.html||s.text||s.label||s.heading||''):s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const issueLabel=it=>it&&it.parsha?('פרשת '+it.parsha):((it&&it.holidays&&it.holidays[0])||'הרעיון השבועי');
@@ -1029,6 +1060,15 @@ function adminPage(){
   <p class="note">הגיליון האחרון: ${hi}. הבא הצפוי: ${hi+1}.</p>
   ${recent.length?`<p class="note">חיפושים אחרונים במכשיר זה: ${recent.map(esc).join(', ')}</p>`:''}
   <p class="note"><a href="#/missing" style="text-decoration:underline">רשימת הגיליונות החסרים</a></p>
+  <h3>נתוני כניסה</h3>
+  ${analyticsOn?`<p class="note">המדידה מחוברת${cfg.cloudflareAnalyticsToken?' (Cloudflare Web Analytics)':''}${cfg.gaMeasurementId?' (Google Analytics)':''}.
+   לצפייה בנתונים: ${cfg.cloudflareAnalyticsToken?'<a href="https://dash.cloudflare.com/?to=/:account/web-analytics" target="_blank" rel="noopener" style="text-decoration:underline">Cloudflare Web Analytics</a>':''}
+   ${cfg.gaMeasurementId?'<a href="https://analytics.google.com/" target="_blank" rel="noopener" style="text-decoration:underline">Google Analytics</a>':''}</p>`
+  :`<p class="note">המדידה עדיין לא מחוברת. כדי לראות כמה נכנסים ולאילו עלונים:
+   פתחו חשבון חינמי ב־<a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener" style="text-decoration:underline">Cloudflare</a>,
+   היכנסו ל־Web Analytics, הוסיפו את האתר haraayon-hashavui.netlify.app, העתיקו את הטוקן,
+   ושלחו אותו ל־Muse או הדביקו ב־config.js בשדה cloudflareAnalyticsToken.
+   לחלופין Google Analytics 4: מזהה G-… בשדה gaMeasurementId.</p>`}
 
   <h3>העלאת עלון חדש</h3>
   <p class="note">הקובץ והטוקן נשארים בדפדפן שלכם בלבד. הטוקן לא נשלח לשום שרת חוץ מ־GitHub,
@@ -1178,7 +1218,7 @@ function render(preserve){
  window.scrollTo(0,route.startsWith('#/issue/')&&!sameRoute&&!(h.includes('sec=')||h.includes('hl='))?0:keepY);
  const routeChanged=!sameRoute&&lastHash!==null;
  if(routeChanged)navCount++;
- lastHash=h;updateProgress();markBottomNav();
+ lastHash=h;updateProgress();markBottomNav();trackPage();
  const titles={'#/':'הרעיון השבועי — ארכיון העלונים','#/all':'חיפוש — הרעיון השבועי','#/stories':'סיפורים — הרעיון השבועי','#/pitgamim':'פתגמי המלך — הרעיון השבועי','#/sources':'מקורות — הרעיון השבועי','#/timeline':'ציר זמן — הרעיון השבועי','#/booklet':'חוברת — הרעיון השבועי','#/favorites':'מועדפים — הרעיון השבועי','#/shelf':'המדף שלי — הרעיון השבועי','#/settings':'הגדרות — הרעיון השבועי','#/missing':'חסרים בארכיון — הרעיון השבועי','#/admin':'מנהל — הרעיון השבועי','#/about':'אודות — הרעיון השבועי'};
  if(!route.startsWith('#/issue/'))document.title=titles[route]||'הרעיון השבועי — ארכיון העלונים';
  if(routeChanged){
