@@ -571,7 +571,14 @@ function home(){
  ${popularSection()}
  ${storyIt?`<section class="mag-sec"><div class="mag-head"><h2>סיפור השבוע</h2><a href="#/stories">כל הסיפורים ←</a></div>
   <a class="story-feature" href="#/issue/${storyIt.id}?sec=story"><h3>${esc(storyIt.storyCard.heading||'הסיפור השבועי')}</h3><p>${esc(storyIt.storyCard.opening)}</p><span>גיליון ${storyIt.issue} · ${esc(issueLabel(storyIt))} · לקריאת הסיפור ←</span></a></section>`:''}
- ${pitIt?`<section class="pitgam-strip"><div class="kicker">♛ פתגם המלך</div><blockquote>${esc(firstSentence(pitIt.pitgamCard.opening))}</blockquote><a href="#/issue/${pitIt.id}?sec=pitgam">${esc(pitIt.pitgamCard.heading||'')} · גיליון ${pitIt.issue} ←</a></section>`:''}
+ ${pitIt?`<section class="pitgam-strip"><div class="kicker">♛ פתגם המלך</div>
+  <h3 class="pitgam-title">${esc(pitIt.pitgamCard.heading||'')}</h3>
+  <blockquote id="pitgamFull">${esc(pitIt.pitgamCard.opening)}</blockquote>
+  <div class="pitgam-actions">
+   <button type="button" onclick="copyFullSection('${pitIt.id}','pitgamCard')">העתקה</button>
+   <button type="button" onclick="shareFullSection('${pitIt.id}','pitgamCard')"><span class="wa-icon" aria-hidden="true">✆</span> שיתוף</button>
+   <a href="#/issue/${pitIt.id}?sec=pitgam">גיליון ${pitIt.issue} ←</a>
+  </div></section>`:''}
  <section class="mag-sec"><div class="mag-head"><h2>לפי נושא</h2><a href="#/all">חיפוש ←</a></div><div class="topic-grid">${topicTiles()}</div></section>
  <section class="mag-sec"><div class="mag-head"><h2>מדף החזיתות</h2><a href="#/timeline">מפת הארכיון ←</a></div>${coverShelf([...DATA].reverse().slice(0,14))}</section>
  <section class="mag-sec two-col">
