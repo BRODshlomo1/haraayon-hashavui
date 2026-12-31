@@ -244,3 +244,5 @@ body.dark .quick-links a:hover{color:var(--orange2)}
 body.dark .topbar nav a.on{color:var(--orange2)}
 body.bg-white{--bg:#fff}
 body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+
+@media(max-width:640px){#mainNav a.desk-only{display:none}}

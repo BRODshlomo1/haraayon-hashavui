@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s), app=$('#app');
-let DATA=[], likes={}, comments={}, favs=new Set(JSON.parse(localStorage.getItem('haraayon-favs')||'[]'));
+let DATA=[], likes={}, comments={}, favs=new Set((()=>{try{return JSON.parse(localStorage.getItem('haraayon-favs')||'[]')}catch(_){return[]}})());
 const FULL={}, SEARCH={}; let searchLoaded=false, searchLoading=null, SOURCES=null;
 async function loadIssue(id){
  if(FULL[id])return FULL[id];
@@ -73,8 +73,8 @@ async function downloadPdf(id){
 }
 
 // ---- personal settings (saved in browser) ----
-const DEFSET={fs:18,font:'serif',theme:'auto',width:720,lh:1.8,showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
-let SET={...DEFSET,...JSON.parse(localStorage.getItem('haraayon-settings')||'{}')};
+const DEFSET={fs:18,font:'serif',theme:'auto',width:820,lh:1.85,showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
+let SET={...DEFSET,...(()=>{try{return JSON.parse(localStorage.getItem('haraayon-settings')||'{}')}catch(_){return{}}})()};
 function applySettings(){
  document.documentElement.style.setProperty('--fs',SET.fs+'px');
  document.documentElement.style.setProperty('--reader-w',SET.width+'px');
@@ -470,7 +470,7 @@ async function reader(id){
  if(!cat){app.innerHTML='<div class="empty">העלון לא נמצא</div>';return}
  app.innerHTML='<div class="loading">טוען עלון…</div>';
  let it; try{it=await loadIssue(id)}catch(e){app.innerHTML='<div class="empty">לא הצלחנו לטעון את העלון.</div>';return}
- if(!location.hash.startsWith('#/issue/'))return;
+ if(location.hash.slice(8).split('?')[0]!==id)return;
  const prev=DATA[idx-1],next=DATA[idx+1];
  const heads=[...it.article,...it.pitgam,...it.story].map(x=>x.heading).filter(Boolean);
  let hid=0;
@@ -871,7 +871,7 @@ function render(preserve){
  const titles={'#/':'הרעיון השבועי — ארכיון העלונים','#/all':'כל העלונים — הרעיון השבועי','#/stories':'סיפורים — הרעיון השבועי','#/pitgamim':'פתגמי המלך — הרעיון השבועי','#/admin':'מנהל — הרעיון השבועי','#/about':'אודות — הרעיון השבועי'};
  document.title=titles[h.split('?')[0]]||'הרעיון השבועי — ארכיון העלונים';
 }
-window.addEventListener('hashchange',render);
+window.addEventListener('hashchange',()=>render());
 applySettings();
 function updateProgress(){
  const bar=$('#progress'),top=$('#toTop');if(!bar)return;
@@ -920,7 +920,7 @@ addEventListener('touchend',e=>{
  const dt=Date.now()-touchStart.time;touchStart=null;
  if(dt>700||Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.8)return;
  if(getSelection&&String(getSelection()).trim())return;
- const id=location.hash.slice(8),idx=DATA.findIndex(x=>x.id===id);
+ const id=location.hash.slice(8).split('?')[0],idx=DATA.findIndex(x=>x.id===id);
  // RTL: swipe left (dx<0) = next issue, swipe right = previous
  const target=dx<0?DATA[idx+1]:DATA[idx-1];
  if(target)location.hash='#/issue/'+target.id;
