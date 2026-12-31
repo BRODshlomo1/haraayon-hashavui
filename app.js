@@ -148,7 +148,7 @@ function card(it,i=0,snips=null){
   <div class="card-top"><span class="issue">גיליון ${it.issue??''}</span>
    <div class="parsha">${esc(it.parsha?('פרשת '+it.parsha):(it.holidays[0]||'הרעיון השבועי'))}</div>
    <div class="heb">${esc(it.hebrewDate)} · ${esc(it.year)}</div></div>
-  <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(s=>`<p class="snip">${s}</p>`).join(''):(SET.showSummary?`<p>${esc(snippet)}</p>${it.summary?'<div class="ai-note">התקציר נוצר ב־AI</div>':''}`:'')}
+  <div class="card-body"><h3>${esc(it.title||'הרעיון השבועי')}</h3>${snips&&snips.length?snips.map(s=>`<p class="snip">${s}</p>`).join(''):(SET.showSummary?`<p class="card-summary"><b>תקציר (נוצר ב־AI):</b> ${esc(snippet)}</p>`:'')}
    <div class="tags">${it.tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
    <button class="btn ghost" onclick="downloadPdf('${it.id}')">PDF להדפסה</button>

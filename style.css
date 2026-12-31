@@ -229,3 +229,6 @@ body.dark .clean-card h3{color:var(--orange2)}
 #toTop{position:fixed;bottom:22px;inset-inline-end:22px;width:52px;height:52px;border-radius:50%;border:none;
  background:var(--burgundy);color:#fff;font-size:24px;cursor:pointer;box-shadow:var(--shadow);display:none;z-index:60}
 @media(max-width:640px){.cover{aspect-ratio:1/1.05}.clean-card{padding:16px}.set-row{flex-wrap:wrap}}
+
+.card-body p.card-summary{display:block;-webkit-line-clamp:unset;overflow:visible;font-size:16.5px;line-height:1.6}
+.card-summary b{color:var(--burgundy2)} body.dark .card-summary b{color:var(--orange2)}
