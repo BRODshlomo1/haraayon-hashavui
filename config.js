@@ -9,6 +9,6 @@
 window.HARAAYON_CONFIG = {
   supabaseUrl: "",
   supabaseAnonKey: "",
-  cloudflareAnalyticsToken: "",
+  cloudflareAnalyticsToken: "6ad12c34047b4b64a4bf9479ac591dc5",
   gaMeasurementId: ""
 };
