@@ -65,7 +65,7 @@ function toggleFav(id){if(favs.has(id)){favs.delete(id);lastRemovedFav=id}else{f
 const pdfBusy=new Set();
 async function downloadPdf(id){
  if(pdfBusy.has(id))return; pdfBusy.add(id);
- const it=byId(id); toast('מכין PDF…');
+ const it=byId(id); toast('פותח PDF…');const win=window.open('','_blank');
  try{
   const r=await fetch('pdfs-b64/'+id+'.txt');
   if(!r.ok)throw new Error(r.status);
@@ -73,13 +73,13 @@ async function downloadPdf(id){
   const bin=atob(b64),bytes=new Uint8Array(bin.length);
   for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-  const a=document.createElement('a');
-  a.href=url;a.download='haraayon-'+(it?it.issue:id)+'.pdf';
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  if(win){win.location.href=url}
+  else{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';
+   document.body.appendChild(a);a.click();a.remove()}
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
  }catch(e){
   console.warn('pdf download failed',e);
-  alert('הורדת ה־PDF נכשלה. בדקו את החיבור ונסו שוב.');
+  if(win)win.close();alert('פתיחת ה־PDF נכשלה. בדקו את החיבור ונסו שוב.');
  }finally{pdfBusy.delete(id)}
 }
 
@@ -634,7 +634,7 @@ async function reader(id){
    <div class="rp-label" id="rpLabel">התחלתם לקרוא</div></div>`})()}
  <div class="ornament">✦ ✦ ✦</div>
  <nav class="float-actions" aria-label="פעולות בעלון">
-  <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>PDF</small></button>
+  <button type="button" title="הורדת PDF" aria-label="הורדת PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>הורדת PDF</small></button>
   <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
   <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true">⤴</span><small>שיתוף</small></button>
   <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span aria-hidden="true">א−</span><small>הקטנה</small></button>
