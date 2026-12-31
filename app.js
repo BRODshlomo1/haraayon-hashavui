@@ -178,7 +178,8 @@ function tokenVariants(t){const v=new Set([t]);
  return [...v]}
 function parseQuery(q){
  q=q.trim();const phrases=[];q=q.replace(/"([^"]+)"/g,(_,p)=>{phrases.push(norm(p));return ' '});
- return {phrases:phrases.filter(Boolean),tokens:q.split(/\s+/).filter(Boolean).map(norm).filter(Boolean)};
+ const clean=t=>t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+ return {phrases:phrases.map(clean).filter(t=>t.length>=2),tokens:q.split(/\s+/).map(x=>clean(norm(x))).filter(t=>t.length>=2)};
 }
 function countOcc(hay,needle){let n=0,i=0;while((i=hay.indexOf(needle,i))>=0){n++;i+=needle.length}return n}
 const HEB=/[א-ת]/;
@@ -284,7 +285,7 @@ function readUrlState(){
  const next={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};
  for(const k of ['q','year','chumash','parsha','holiday','tag'])next[k]=params.get(k)||'';
  const sort=params.get('sort');
- if(['new','old','likes'].includes(sort)&&!(sort==='likes'&&!remote))next.sort=sort;
+ if(['rel','new','old','likes'].includes(sort)&&!(sort==='likes'&&!remote))next.sort=sort;
  if(JSON.stringify(next)!==JSON.stringify(filters)){filters=next;shownCount=24;filterPick=''}
 }
 function onSearch(v){filters.q=v;shownCount=24;syncUrl();clearTimeout(searchTimer);
@@ -297,8 +298,15 @@ const PARSHA_ORDER=['בראשית','נח','לך לך','וירא','חיי שרה'
 function yearVal(y){const v={'א':1,'ב':2,'ג':3,'ד':4,'ה':5,'ו':6,'ז':7,'ח':8,'ט':9,'י':10,'כ':20,'ך':20,'ל':30,'מ':40,'ם':40,'נ':50,'ן':50,'ס':60,'ע':70,'פ':80,'ף':80,'צ':90,'ץ':90,'ק':100,'ר':200,'ש':300,'ת':400};
  return [...String(y||'')].reduce((a,c)=>a+(v[c]||0),0)}
 function filterCount(k,v){
- return DATA.filter(it=>k==='year'?it.year===v:k==='chumash'?it.chumash===v:
-  k==='parsha'?it.parsha===v:k==='holiday'?(it.holidays||[]).includes(v):(it.tags||[]).includes(v)).length;
+ return DATA.filter(it=>{
+  for(const key of ['year','chumash','parsha','holiday','tag']){
+   if(key===k)continue;const f=filters[key];if(!f)continue;
+   if(key==='holiday'&&!(it.holidays||[]).includes(f))return false;
+   if(key==='tag'&&!(it.tags||[]).includes(f))return false;
+   if(!['holiday','tag'].includes(key)&&it[key]!==f)return false;
+  }
+  return k==='year'?it.year===v:k==='chumash'?it.chumash===v:
+   k==='parsha'?it.parsha===v:k==='holiday'?(it.holidays||[]).includes(v):(it.tags||[]).includes(v)}).length;
 }
 function filterVals(k){
  let vals;
@@ -318,19 +326,23 @@ function refreshSearchBar(focusSel){
 }
 function toggleFilterMenu(){filterPick=filterPick==='menu'?'':'menu';refreshSearchBar()}
 function pickFilterType(k){filterPick=k;refreshSearchBar('.filter-value')}
-function setFilter(k,v){filters[k]=v;filterPick='';shownCount=24;syncUrl();refreshSearchBar()}
-function goTag(t){filters={q:'',year:'',chumash:'',parsha:'',tag:t,holiday:'',sort:SET.sort};filterPick='';shownCount=24;
- const target='#/all?tag='+encodeURIComponent(t);
+function setFilter(k,v){filters[k]=v;filterPick='';shownCount=24;syncUrl();render()}
+function goFilter(k,v){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:'rel'};filters[k]=v;filterPick='';shownCount=24;
+ const target='#/all?'+k+'='+encodeURIComponent(v);
  if(location.hash===target)render();else location.hash=target}
-function removeFilter(k){filters[k]='';shownCount=24;syncUrl();refreshSearchBar()}
+function goTag(t){goFilter('tag',t)}
+function removeFilter(k){filters[k]='';shownCount=24;syncUrl();render()}
 function cancelFilterPick(){filterPick='';refreshSearchBar()}
 let suggestItems=[],suggestSel=-1;
 function suggestionsFor(q){
  q=norm(q.trim());if(q.length<2)return [];
  const out=[],seen=new Set();
- const add=(label,kind)=>{const k=label+'|'+kind;if(!seen.has(k)&&norm(label).includes(q)){seen.add(k);out.push({label,kind})}};
- DATA.forEach(it=>{if(it.parsha)add('פרשת '+it.parsha,'פרשה');add(it.title,'כותרת');
-  (it.tags||[]).forEach(t=>add(t,'נושא'));
+ const add=(label,kind,value)=>{const k=label+'|'+kind;if(!seen.has(k)&&norm(label).includes(q)){seen.add(k);out.push({label,kind,value:value??label})}};
+ DATA.forEach(it=>{if(it.parsha)add('פרשת '+it.parsha,'פרשה',it.parsha);
+  if(it.chumash)add('חומש '+it.chumash,'חומש',it.chumash);
+  (it.holidays||[]).forEach(h=>add(h,'מועד',h));
+  add(it.title,'כותרת');
+  (it.tags||[]).forEach(t=>add(t,'נושא',t));
   (it.headings||[]).forEach(h=>add(h,'כותרת ביניים'));
   if(it.storyCard&&it.storyCard.heading)add(it.storyCard.heading,'סיפור');
  });
@@ -347,9 +359,11 @@ function showSuggest(input){
 function hideSuggest(){const b=$('#suggest');if(b)b.hidden=true;
  const input=$('#searchInput');if(input){input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')}}
 function pickSuggest(i){
- const x=suggestItems[i];if(!x)return;
- filters.q=x.label.replace(/^פרשת /,'');shownCount=24;hideSuggest();syncUrl();saveRecent(filters.q);refreshSearchBar('#searchInput');
- const input=$('#searchInput');if(input)input.value=filters.q;
+ const x=suggestItems[i];if(!x)return;hideSuggest();shownCount=24;
+ const kindMap={'פרשה':'parsha','חומש':'chumash','מועד':'holiday','נושא':'tag'};
+ if(kindMap[x.kind]){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:'rel'};filters[kindMap[x.kind]]=x.value;syncUrl();render();return}
+ filters.q='"'+x.label.replace(/"/g,'')+'"';syncUrl();saveRecent(x.label);render();
+ const input=$('#searchInput');if(input){input.value=filters.q;input.focus()}
 }
 function suggestKey(e,input){
  const box=$('#suggest');
@@ -362,7 +376,7 @@ function suggestKey(e,input){
  }else if(e.key==='Enter'&&suggestSel>=0){e.preventDefault();pickSuggest(suggestSel)}
  else if(e.key==='Escape')hideSuggest();
 }
-function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:SET.sort};filterPick='';syncUrl();render()}
+function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:'rel'};filterPick='';syncUrl();render()}
 
 // ---- hooks, reading progress, views (honest counts only) ----
 const firstSentence=t=>{t=String(t||'').trim();const m=t.match(/^.{20,180}?[.!?׃](?=\s|$)/);return (m?m[0]:t.slice(0,160)).trim()};
@@ -461,6 +475,9 @@ function filtered(){
   lastParsed=parsed;
   r=r.map(it=>({it,score:scoreIssue(it,parsed)})).filter(x=>x.score>=0)
      .sort((a,b)=>b.score-a.score||b.it.issue-a.it.issue).map(x=>x.it);
+  if(filters.sort==='new')r=[...r].sort((a,b)=>b.issue-a.issue);
+  else if(filters.sort==='old')r=[...r].sort((a,b)=>a.issue-b.issue);
+  else if(filters.sort==='likes')r=[...r].sort((a,b)=>likeCount(b.id)-likeCount(a.id));
   return r;
  }
  if(filters.sort==='new')r=[...r].reverse();
@@ -477,6 +494,7 @@ function searchBarInner(){
    onkeydown="suggestKey(event,this)"><div class="suggest" id="suggest" role="listbox" aria-label="הצעות חיפוש" hidden></div></div>
   ${available.length?`<button type="button" class="btn ghost addfilter" aria-expanded="${filterPick!==''}" onclick="toggleFilterMenu()">＋ הוספת מסנן</button>`:''}
   <select aria-label="מיון" onchange="filters.sort=this.value;shownCount=24;syncUrl();renderList()">
+   <option value="rel" ${filters.sort==='rel'?'selected':''}>לפי רלוונטיות</option>
    <option value="new" ${filters.sort==='new'?'selected':''}>מהחדש לישן</option>
    <option value="old" ${filters.sort==='old'?'selected':''}>מהישן לחדש</option>
    ${remote?`<option value="likes" ${filters.sort==='likes'?'selected':''}>הכי אהובים</option>`:''}</select>
@@ -582,8 +600,8 @@ function home(){
  <section class="mag-sec"><div class="mag-head"><h2>לפי נושא</h2><a href="#/all">חיפוש ←</a></div><div class="topic-grid">${topicTiles()}</div></section>
  <section class="mag-sec"><div class="mag-head"><h2>מדף החזיתות</h2><a href="#/timeline">מפת הארכיון ←</a></div>${coverShelf([...DATA].reverse().slice(0,14))}</section>
  <section class="mag-sec two-col">
-  <div><div class="mag-head"><h2>לפי חומש</h2></div><div class="tile-list">${chumashim.map(([c,n])=>`<button type="button" onclick="filters={q:'',year:'',chumash:'${c}',parsha:'',tag:'',holiday:'',sort:SET.sort};location.hash='#/all'"><b>חומש ${c}</b><span>${n} עלונים</span></button>`).join('')}</div></div>
-  <div><div class="mag-head"><h2>לפי מועד</h2></div><div class="tile-list">${holidays.map(([h,n])=>`<button type="button" data-h="${esc(h)}" onclick="filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:this.dataset.h,sort:SET.sort};location.hash='#/all'"><b>${esc(h)}</b><span>${n} עלונים</span></button>`).join('')}</div></div>
+  <div><div class="mag-head"><h2>לפי חומש</h2></div><div class="tile-list">${chumashim.map(([c,n])=>`<button type="button" data-c="${c}" onclick="goFilter('chumash',this.dataset.c)"><b>חומש ${c}</b><span>${n} עלונים</span></button>`).join('')}</div></div>
+  <div><div class="mag-head"><h2>לפי מועד</h2></div><div class="tile-list">${holidays.map(([h,n])=>`<button type="button" data-h="${esc(h)}" onclick="goFilter('holiday',this.dataset.h)"><b>${esc(h)}</b><span>${n} עלונים</span></button>`).join('')}</div></div>
  </section>
  <section class="mag-sec"><div class="mag-head"><h2>האחרונים שיצאו</h2><a href="#/all">לכל העלונים ←</a></div>
  <div class="grid">${[...DATA].reverse().filter(x=>x.id!==gate.id).slice(0,6).map(it=>card(it)).join('')}</div></section>
