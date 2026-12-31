@@ -434,10 +434,9 @@ function home(){
   <div class="stat"><b>${years.length}</b><span>שנים</span></div>
   <div class="stat"><b>${DATA.filter(x=>x.storyCard).length}</b><span>סיפורים</span></div>
   <div class="stat"><b>${DATA.filter(x=>x.pitgamCard).length}</b><span>פתגמי המלך</span></div></div>
- ${searchBar()}<div id="list"></div>
  <div id="latest"><h2 class="section">האחרונים שיצאו</h2><p class="sub">מהגיליונות החדשים ביותר בארכיון · <a href="#/all" style="text-decoration:underline">לכל העלונים</a></p>
  <div class="grid">${[...DATA].reverse().slice(0,6).map(card).join('')}</div></div>`;
- renderList();
+ observeCovers();
 }
 function all(){app.innerHTML=`<h2 class="section">כל העלונים</h2><p class="sub">סינון לפי שנה, חומש, פרשה, מועד ונושא — או חיפוש חופשי בכל הטקסט</p>${searchBar()}<div id="list"></div>`;renderList()}
 function paras(ps){return ps.map(p=>`<p>${esc(p)}</p>`).join('')}
