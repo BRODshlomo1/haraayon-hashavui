@@ -310,10 +310,10 @@ function clearSearch(){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday
 
 function summaryPartsHtml(it){
  const p=it.summaryParts||{};
- const rows=[['showSumArticle','הרעיון',p.article],['showSumPitgam','פתגם המלך',p.pitgam],['showSumStory','הסיפור',p.story]]
-  .filter(([k,,v])=>SET[k]&&v&&String(v).trim());
- if(!rows.length)return SET.showSumArticle&&it.summary?`<p class="sum-part"><b class="sum-head">הרעיון</b> ${esc(it.summary)}</p>`:'';
- return rows.map(([,label,v])=>`<p class="sum-part"><b class="sum-head">${label}</b> ${esc(v)}</p>`).join('');
+ const rows=[['הרעיון',p.article||it.summary||''],['פתגם המלך',p.pitgam||''],['הסיפור',p.story||'']];
+ return rows.map(([label,v])=>v&&String(v).trim()
+  ?`<p class="sum-part"><b class="sum-head">${label}</b> ${esc(v)}</p>`
+  :`<p class="sum-part sum-missing"><b class="sum-head">${label}</b> אין ${label==='הסיפור'?'סיפור':'פתגם'} בגיליון זה</p>`).join('');
 }
 function card(it,i=0,snips=null){
  const snippet=it.summary||it.subtitle||'';
@@ -411,10 +411,18 @@ function renderList(){
   :`<div class="empty">לא נמצאו עלונים לפי החיפוש הזה.<br><button class="btn" onclick="clearSearch()">ניקוי החיפוש</button></div>`;
  observeCovers();
 }
+function hebrewNumeral(n){
+ const ones=['','א','ב','ג','ד','ה','ו','ז','ח','ט'],tens=['','י','כ','ל'];
+ if(n===15)return 'ט״ו'; if(n===16)return 'ט״ז';
+ const t=tens[Math.floor(n/10)],o=ones[n%10];
+ if(!o)return t+'׳'; if(!t)return o+'׳'; return t+'״'+o;
+}
 function nextShabbat(){
  const d=new Date(); d.setHours(12,0,0,0);
  d.setDate(d.getDate()+((6-d.getDay()+7)%7||7));
- let heb=''; try{heb=new Intl.DateTimeFormat('he-u-ca-hebrew',{day:'numeric',month:'long'}).format(d)}catch(_){}
+ let heb=''; try{const parts=new Intl.DateTimeFormat('he-u-ca-hebrew',{day:'numeric',month:'long'}).formatToParts(d);
+  const day=+parts.find(x=>x.type==='day').value,month=parts.find(x=>x.type==='month').value;
+  heb=hebrewNumeral(day)+' '+month}catch(_){}
  const iso=d.toISOString().slice(0,10);
  const match=DATA.find(x=>x.gregorianDate===iso);
  return {date:d,heb,iso,match};
@@ -426,9 +434,18 @@ function home(){
  <section class="hero"><div class="kicker">עלון שבועי בדרכי החסידות</div>
   <h1>הרעיון השבועי</h1>
   <p>כל העלונים במקום אחד: לקרוא בנחת לפי מדורים, לחפש לפי פרשה, נושא או מילה, ולהדפיס את הקובץ המקורי.</p>
-  <a class="btn" href="#/issue/${shabbatIssue.id}">העלון לשבת הקרובה · גיליון ${shabbatIssue.issue}${ns.heb?' · '+esc(ns.heb):''}</a>
   <button class="btn ghost" onclick="randomIssue()">עלון אקראי</button>
-  <a class="btn ghost" href="#/all">לכל הארכיון</a></section>
+  <a class="btn ghost" href="#/all">לחיפוש בארכיון</a></section>
+ <section class="shabbat-card">
+  ${shabbatIssue.cover?`<a class="shabbat-cover" data-cover="${shabbatIssue.id}" href="#/issue/${shabbatIssue.id}" aria-label="חזית העלון לשבת הקרובה"></a>`:''}
+  <div class="shabbat-body">
+   <div class="kicker">העלון לשבת הקרובה</div>
+   <h2>${esc(shabbatIssue.parsha?('פרשת '+shabbatIssue.parsha):(shabbatIssue.holidays[0]||''))} · ${esc(shabbatIssue.hebrewDate||ns.heb)} ${esc(shabbatIssue.year||'')}</h2>
+   <h3>${esc(shabbatIssue.title||'')}</h3>
+   <div class="card-summary"><div class="sum-title">תקציר</div>${summaryPartsHtml(shabbatIssue)}<div class="ai-note">נוצר באמצעות AI</div></div>
+   <a class="btn burg" href="#/issue/${shabbatIssue.id}">לקריאת העלון</a>
+  </div>
+ </section>
  <div class="stats">
   <div class="stat"><b>${DATA.length}</b><span>עלונים</span></div>
   <div class="stat"><b>${DATA[0].issue}–${latest.issue}</b><span>גיליונות</span></div>
@@ -439,7 +456,7 @@ function home(){
  <div class="grid">${[...DATA].reverse().slice(0,6).map(card).join('')}</div></div>`;
  observeCovers();
 }
-function all(){app.innerHTML=`<h2 class="section">כל העלונים</h2><p class="sub">סינון לפי שנה, חומש, פרשה, מועד ונושא — או חיפוש חופשי בכל הטקסט</p>${searchBar()}<div id="list"></div>`;renderList()}
+function all(){app.innerHTML=`<h2 class="section">חיפוש</h2><p class="sub">סינון לפי שנה, חומש, פרשה, מועד ונושא — או חיפוש חופשי בכל הטקסט</p>${searchBar()}<div id="list"></div>`;renderList()}
 function paras(ps){return ps.map(p=>`<p>${esc(p)}</p>`).join('')}
 async function reader(id){
  const idx=DATA.findIndex(x=>x.id===id),cat=DATA[idx];
@@ -469,14 +486,6 @@ async function reader(id){
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
  ${SET.showReaderSummary&&(it.summaryParts||it.summary)?`<div class="summary"><div class="sum-title">תקציר</div>${summaryPartsHtml({...cat,...it})}<div class="ai-note">נוצר באמצעות AI</div></div>`:''}
  <div class="ornament">✦ ✦ ✦</div>
- <div class="reader-actions">
-  <button class="btn burg" onclick="downloadPdf('${id}')">PDF מקורי להדפסה</button>
-  <button class="btn ghost" aria-label="הקטנת טקסט" onclick="bumpFont(-1)">א−</button>
-  <button class="btn ghost" aria-label="הגדלת טקסט" onclick="bumpFont(1)">א+</button>
-  <button class="btn ghost" onclick="shareIssue('${id}')">שיתוף</button>
-  <button class="btn ghost" data-fav="${id}" data-fav-label="1" onclick="toggleFav('${id}')">${favs.has(id)?'★ הסר מהמועדפים':'☆ הוסף למועדפים'}</button>
-  <a class="btn ghost" href="${reportUrl}" target="_blank" rel="noopener">דווח על טעות</a>
-  ${remote?`<button class="btn" data-like="${id}" data-like-label="1" onclick="toggleLike('${id}')">${liked(id)?'♥':'♡'} ${likeCount(id)} לייקים</button>`:''}</div>
  <nav class="float-actions" aria-label="פעולות בעלון">
   <button type="button" title="PDF מקורי להדפסה" aria-label="PDF מקורי להדפסה" onclick="downloadPdf('${id}')">⬇</button>
   <button type="button" data-fav="${id}" data-fav-title="1" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')">★</button>
@@ -553,8 +562,6 @@ let secFilter={q:'',year:'',parsha:''};
 function secBar(kind){
  const years=filterVals('year'),parshas=filterVals('parsha');
  return `<div class="searchbar">
-  <div class="search-wrap"><input type="search" placeholder="חיפוש…" value="${esc(secFilter.q)}"
-   oninput="secFilter.q=this.value;renderSecList('${kind}')"></div>
   <select onchange="secFilter.year=this.value;renderSecList('${kind}')">
    <option value="">כל השנים</option>${years.map(y=>`<option ${secFilter.year===y?'selected':''}>${esc(y)}</option>`).join('')}</select>
   <select onchange="secFilter.parsha=this.value;renderSecList('${kind}')">
@@ -608,9 +615,6 @@ function settingsPage(){
   <label class="set-row"><span>רוחב קריאה</span>${sel('width',[['680','צר'],['820','רגיל'],['980','רחב']])}</label>
   <label class="set-row"><span>ריווח שורות</span>${sel('lh',[['1.6','צפוף'],['1.85','רגיל'],['2.1','מרווח']])}</label>
   ${chk('showSummary','הצגת תקצירים בכרטיסים')}
-  ${chk('showSumArticle','בתקציר: הרעיון / המאמר')}
-  ${chk('showSumPitgam','בתקציר: פתגם המלך')}
-  ${chk('showSumStory','בתקציר: הסיפור')}
   ${chk('showReaderSummary','הצגת תקציר בראש העלון')}
   ${chk('showTags','הצגת תגיות נושא בכרטיסים')}
   ${chk('showCover','הצגת תמונת חזית בכרטיסים')}
@@ -652,19 +656,18 @@ async function sourcesPage(){
  if(location.hash!=='#/sources')return;
  const types=[...new Set(SOURCES.map(x=>x.type))];
  const el=$('#srcList');
- el.innerHTML=`<div class="searchbar"><div class="search-wrap">
-   <input type="search" id="srcQ" placeholder="חיפוש מקור…"></div>
-  <select id="srcType"><option value="">כל הסוגים</option>${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+ el.innerHTML=`<div class="searchbar">
+  <select id="srcType" aria-label="סוג מקור"><option value="">כל הסוגים</option>${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
   <div id="srcResults"></div>`;
  const draw=()=>{
-  const q=norm($('#srcQ').value),t=$('#srcType').value;
+  const q='',t=$('#srcType').value;
   const r=SOURCES.filter(x=>(!t||x.type===t)&&(!q||norm(x.label+' '+x.context).includes(q))).slice(0,200);
   $('#srcResults').innerHTML=`<p class="sub">${r.length} אזכורים</p><div class="clean-list">${r.map(x=>`
    <a class="clean-card" href="#/issue/${x.id}"><h3>${esc(x.label)}</h3>
    <p>${esc(x.context)}</p>
    <span class="clean-meta">${esc(x.type)} · גיליון ${x.issue}${x.parsha?' · פרשת '+esc(x.parsha):''}</span></a>`).join('')}</div>`;
  };
- $('#srcQ').oninput=draw;$('#srcType').onchange=draw;draw();
+ $('#srcType').onchange=draw;draw();
 }
 function bookletPage(){
  const sel=DATA.filter(x=>booklet.has(x.id));
@@ -848,8 +851,6 @@ function render(preserve){
  document.title=titles[h.split('?')[0]]||'הרעיון השבועי — ארכיון העלונים';
 }
 window.addEventListener('hashchange',render);
-$('#themeBtn').onclick=()=>{SET.theme=document.body.classList.contains('dark')?'light':'dark';applySettings()};
-$('#fontBtn').onclick=()=>{SET.fs=SET.fs>=24?16:SET.fs+2;applySettings()};
 applySettings();
 function updateProgress(){
  const bar=$('#progress'),top=$('#toTop');if(!bar)return;
