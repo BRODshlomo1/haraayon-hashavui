@@ -635,7 +635,7 @@ async function reader(id){
  <div class="ornament">✦ ✦ ✦</div>
  <button type="button" class="fab" aria-expanded="false" aria-label="פעולות בעלון" onclick="const n=this.nextElementSibling;n.classList.toggle('open');this.setAttribute('aria-expanded',n.classList.contains('open'))">⋯<small>פעולות</small></button>
  <nav class="float-actions" aria-label="פעולות בעלון">
-  <button type="button" title="הורדת PDF" aria-label="הורדת PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>הורדת PDF</small></button>
+  <button type="button" title="PDF" aria-label="PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>PDF</small></button>
   <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
   <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true">⤴</span><small>שיתוף</small></button>
   <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span aria-hidden="true">א−</span><small>הקטנה</small></button>
