@@ -829,7 +829,7 @@ async function fullSectionText(id,key){
    body=secs.flatMap(x=>x.paragraphs||[]).join('\n\n');
   }catch(_){body=(it[key]&&it[key].opening)||''}
  }
- const url=new URL('#/issue/'+id+'?sec='+kind,location.href).href;
+ const url=new URL('issue/'+id+'.html?sec='+kind,location.href).href;
  return heading+'\n\n'+body+'\n\n— הרעיון השבועי, גיליון '+it.issue+' · '+issueLabel(it)+'\n'+url;
 }
 async function copyFullSection(id,key){copyText(await fullSectionText(id,key))}
@@ -842,7 +842,7 @@ async function shareFullSection(id,key){
 let shareState=null;
 function shareData(it,kind){
  const url=kind==='issue'?new URL('issue/'+it.id+'.html',location.href).href
-  :new URL('#/issue/'+it.id+'?sec='+kind,location.href).href;
+  :new URL('issue/'+it.id+'.html?sec='+kind,location.href).href;
  if(kind==='story')return{label:'הסיפור השבועי',title:it.storyCard?.heading||'הסיפור השבועי',
   excerpt:it.storyCard?.opening||'',url};
  if(kind==='pitgam')return{label:'פתגם המלך',title:it.pitgamCard?.heading||'פתגם המלך',

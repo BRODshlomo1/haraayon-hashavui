@@ -137,6 +137,7 @@ def issue_page(item, base):
 <meta name="twitter:title" content="{esc(full_title)}">
 <meta name="twitter:description" content="{esc(desc)}">
 <style>{CSS}</style>
+<script>(function(){{var sec=new URLSearchParams(location.search).get('sec');location.replace('../#/issue/{esc(iid)}'+((sec==='story'||sec==='pitgam')?'?sec='+sec:''));}})();</script>
 </head>
 <body>
 <header><a href="../">הרעיון השבועי</a></header>
