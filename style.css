@@ -497,3 +497,7 @@ body.bg-darkpaper{--bg:#1d1712;--card:#2a211a;--paper:#241c16;--ink:#f2e7d8;--mu
 
 /* יישור דו־צדדי: הטקסט נגמר בשווה משני הצדדים, כמו בעלון מודפס (בקשת שלומי 1/1/2027) */
 .paper p,.box p,.summary .sum-part,.card-body .sum-part,.card .hook,.clean-card p,.story-feature p{text-align:justify;text-justify:inter-word;text-align-last:start;hyphens:none}
+
+/* הזחה קטנה בתחילת פסקה בטקסט הקריאה (בקשת שלומי 1/1/2027); ראשונה אחרי כותרת בלי הזחה */
+.paper p{text-indent:1.1em;margin-bottom:.55em}
+.paper h2+p,.paper>p:first-child,.box p:first-of-type{text-indent:0}
