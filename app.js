@@ -1026,12 +1026,14 @@ async function shareCardImage(){
  if(!shareState)return;
  const {blob,it,data}=shareState;
  const file=new File([blob],'haraayon-'+it.issue+'.png',{type:'image/png'});
- const text=data.title+'\n'+data.label+' · גיליון '+it.issue+' — הרעיון השבועי\n'+data.url;
+ const text=data.title+'\n'+data.label+' · גיליון '+it.issue+' — הרעיון השבועי';
+ const textWithUrl=text+'\n'+data.url;
  if(navigator.share){
-  // תמונה + טקסט + קישור יחד, כך שבוואטסאפ הקישור מגיע מתחת לתמונה
+  // תמונה + טקסט + קישור יחד. הקישור רק בשדה url, לא גם בתוך הטקסט,
+  // אחרת המכשיר מחבר את שניהם והקישור מופיע פעמיים
   const payloads=[
    {files:[file],title:data.title,text,url:data.url},
-   {files:[file],title:data.title,text}
+   {files:[file],title:data.title,text:textWithUrl}
   ];
   for(const payload of payloads){
    if(navigator.canShare&&!navigator.canShare(payload))continue;
@@ -1039,7 +1041,7 @@ async function shareCardImage(){
    catch(e){if(e.name==='AbortError')return}
   }
  }
- downloadCardImage();copyText(text);
+ downloadCardImage();copyText(textWithUrl);
  toast('התמונה ירדה והקישור הועתק');
 }
 function downloadCardImage(){
