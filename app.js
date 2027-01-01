@@ -738,8 +738,8 @@ async function reader(id){
   <div class="tp-row"><span>יישור פסקאות</span>
    <button type="button" class="tp-align" id="tpAlign" onclick="cycleAlign()" aria-label="החלפת יישור פסקאות">${alignLabel()}</button></div>
  </div>
- ${resumeAt>600&&!urlParams.get('hl')&&!urlParams.get('sec')?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:scrollBehavior()})">המשך מהמקום שעצרת ↓</button></p>`:''}
- ${heads.length>1?`<details class="toc"><summary><b>תוכן העניינים</b></summary><ol>${heads.map((h,i)=>`<li><button type="button" class="toc-link" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:scrollBehavior()})">${esc(h)}</button></li>`).join('')}</ol></details>`:''}
+ ${resumeAt>600&&!urlParams.get('hl')&&!urlParams.get('sec')?`<p class="sub" style="text-align:center"><button type="button" class="btn ghost resume-btn" onclick="resumeReading(${resumeAt})">המשך מהמקום שעצרת ↓</button></p>`:''}
+ ${heads.length>1?`<div class="toc"><button type="button" class="toc-head" aria-expanded="false" aria-controls="tocList" onclick="toggleToc(this)"><span class="toc-title">☰ תוכן העניינים</span><span class="toc-hint">לחצו לפתיחה</span><span class="toc-chev" aria-hidden="true">⌄</span></button><ol id="tocList" hidden>${heads.map((h,i)=>`<li><button type="button" class="toc-link" onclick="jumpToHeading(${i})">${esc(h)}</button></li>`).join('')}</ol></div>`:''}
  ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
  <div class="paper" id="paper">
   <div id="sec-article">${secHtml(it.article)}</div>
@@ -776,6 +776,15 @@ async function reader(id){
  else if(hl)highlightInPaper(hl);
  observeCovers();updateProgress();
 }
+function toggleToc(btn){const list=document.getElementById('tocList');if(!list)return;
+ const open=list.hidden;list.hidden=!open;btn.setAttribute('aria-expanded',open);
+ btn.classList.toggle('open',open);
+ const hint=btn.querySelector('.toc-hint');if(hint)hint.textContent=open?'לחצו לסגירה':'לחצו לפתיחה'}
+function jumpToHeading(i){const el=document.getElementById('sec-'+i);if(!el)return;
+ el.scrollIntoView({behavior:scrollBehavior(),block:'start'});
+ el.classList.add('sec-flash');setTimeout(()=>el.classList.remove('sec-flash'),2600)}
+function resumeReading(at){const max=document.documentElement.scrollHeight-innerHeight;
+ scrollTo({top:Math.min(at,Math.max(0,max)),behavior:scrollBehavior()})}
 function highlightInPaper(q){
  const paper=$('#paper');if(!paper)return;
  const parsed=parseQuery(q);
