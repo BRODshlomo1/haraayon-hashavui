@@ -127,12 +127,12 @@ async function downloadPdf(id){
 }
 
 // ---- personal settings (saved in browser) ----
-const DEFSET={fs:18,font:'serif',theme:'auto',width:820,lh:1.85,showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
+const DEFSET={fs:18,font:'serif',theme:'auto',width:820,lh:1.7,showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
 function sanitizeSettings(raw){
  const out={...DEFSET,...(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{})};
  out.fs=Math.min(28,Math.max(15,+out.fs||DEFSET.fs));
  out.width=[680,820,980].includes(+out.width)?+out.width:DEFSET.width;
- out.lh=[1.6,1.85,2.1].includes(+out.lh)?+out.lh:DEFSET.lh;
+ out.lh=({1.6:1.55,1.85:1.7,2.1:1.9})[+out.lh]||([1.55,1.7,1.9].includes(+out.lh)?+out.lh:DEFSET.lh);
  const enums={font:['serif','sans'],theme:['auto','light','dark'],sort:['new','old','likes'],
   density:['spacious','normal','compact'],accent:['orange','burgundy','gold'],bg:['cream','white','darkpaper']};
  for(const k in enums)if(!enums[k].includes(out[k]))out[k]=DEFSET[k];
@@ -922,7 +922,7 @@ function settingsPage(){
   ${chk('showCover','תמונות חזית')}
   ${chk('reduceMotion','צמצום אנימציות')}
   <details class="set-more"><summary>עוד אפשרויות</summary>
-   <label class="set-row"><span>ריווח שורות</span>${sel('lh',[['1.6','צפוף'],['1.85','רגיל'],['2.1','מרווח']])}</label>
+   <label class="set-row"><span>ריווח שורות</span>${sel('lh',[['1.55','צפוף'],['1.7','רגיל'],['1.9','מרווח']])}</label>
    <label class="set-row"><span>רקע</span>${sel('bg',[['cream','קרם'],['white','לבן']])}</label>
    <label class="set-row"><span>צבע הדגשה</span>${sel('accent',[['orange','כתום'],['burgundy','בורדו'],['gold','זהב']])}</label>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
