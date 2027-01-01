@@ -494,3 +494,6 @@ body.bg-darkpaper{--bg:#1d1712;--card:#2a211a;--paper:#241c16;--ink:#f2e7d8;--mu
  body.netlify-badge #toTop{bottom:calc(204px + env(safe-area-inset-bottom))!important}
  body.netlify-badge #toast{bottom:calc(128px + env(safe-area-inset-bottom))}
 }
+
+/* יישור דו־צדדי: הטקסט נגמר בשווה משני הצדדים, כמו בעלון מודפס (בקשת שלומי 1/1/2027) */
+.paper p,.box p,.summary .sum-part,.card-body .sum-part,.card .hook,.clean-card p,.story-feature p{text-align:justify;text-justify:inter-word;text-align-last:start;hyphens:none}
