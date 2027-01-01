@@ -551,3 +551,9 @@ body.dark .toc-chev{color:var(--orange2)}
 .share-loading{color:var(--muted,#8a6f66);font-weight:700}
 .share-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .share-btns .btn{min-height:50px;font-size:16px}
+.share-styles{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
+.share-styles::-webkit-scrollbar{display:none}
+.share-style-btn{flex:0 0 auto;display:flex;align-items:center;gap:7px;min-height:44px;padding:8px 14px;border:1.5px solid var(--line,#e3d3c4);border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.share-style-btn.on{border-color:var(--burgundy,#7a1f2b);background:rgba(122,31,43,.09);color:var(--burgundy,#7a1f2b)}
+.share-swatch{width:18px;height:18px;border-radius:50%;border:1px solid rgba(90,26,36,.35);flex:0 0 auto}
+.share-btns .share-wide{grid-column:1/-1}

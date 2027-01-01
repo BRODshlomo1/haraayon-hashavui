@@ -873,81 +873,148 @@ function wrapLines(ctx,text,maxW,maxLines){
  }
  return lines;
 }
-async function makeShareCard(it,kind){
- const d=shareData(it,kind),W=1080,H=1350;
- const cv=document.createElement('canvas');cv.width=W;cv.height=H;
- const x=cv.getContext('2d');
- const g=x.createLinearGradient(0,0,W,H);
- g.addColorStop(0,'#4a0f1c');g.addColorStop(.55,'#7a1f2b');g.addColorStop(1,'#c25e1e');
- x.fillStyle=g;x.fillRect(0,0,W,H);
- x.fillStyle='rgba(255,214,170,.14)';
- x.beginPath();x.arc(120,180,300,0,7);x.fill();
- x.beginPath();x.arc(1010,1180,360,0,7);x.fill();
- x.direction='rtl';x.textAlign='right';
- // לוגו למעלה
- x.fillStyle='#f6c177';x.font='700 44px Georgia,serif';
- x.fillText('הרעיון השבועי',W-72,84);
- x.fillStyle='rgba(253,246,236,.85)';x.font='400 30px Georgia,serif';
- x.fillText('עלון שבועי בדרכי החסידות',W-72,128);
- // שער
- const img=await coverImage(it.id),cw=430,ch=608,cx=W-72-cw,cy=168;
- x.save();x.shadowColor='rgba(0,0,0,.45)';x.shadowBlur=42;x.shadowOffsetY=16;
- x.fillStyle='#fdf6ec';
- x.beginPath();x.roundRect(cx,cy,cw,ch,22);x.fill();x.restore();
- if(img){x.save();x.beginPath();x.roundRect(cx,cy,cw,ch,22);x.clip();
+const SHARE_STYLES=[
+ {id:'burgundy',name:'בורדו',swatch:'#7a1f2b'},
+ {id:'cream',name:'בהיר',swatch:'#f3dfc2'},
+ {id:'orange',name:'כתום',swatch:'#e07b24'},
+ {id:'cover',name:'שער גדול',swatch:'#fdf6ec'},
+ {id:'quote',name:'ציטוט',swatch:'#4a0f1c'}
+];
+function shareStyle(){
+ const v=store.get('haraayon-share-style');
+ return SHARE_STYLES.some(x=>x.id===v)?v:'burgundy';
+}
+function drawCover(x,img,cx,cy,cw,ch,r){
+ x.save();x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=38;x.shadowOffsetY=14;
+ x.fillStyle='#fdf6ec';x.beginPath();x.roundRect(cx,cy,cw,ch,r);x.fill();x.restore();
+ if(img){x.save();x.beginPath();x.roundRect(cx,cy,cw,ch,r);x.clip();
   const sc=Math.max(cw/img.width,ch/img.height),dw=img.width*sc,dh=img.height*sc;
   x.drawImage(img,cx+(cw-dw)/2,cy+(ch-dh)/2,dw,dh);x.restore();}
- // תווית + גיליון משמאל לשער
- x.fillStyle='#f6c177';x.font='700 38px Georgia,serif';x.textAlign='right';
- wrapLines(x,d.label,430,2).forEach((l,i)=>x.fillText(l,cx-48,250+i*50));
- x.fillStyle='#fdf6ec';x.font='700 92px Georgia,serif';
- x.fillText('גיליון '+it.issue,cx-48,430);
- x.font='400 36px Georgia,serif';x.fillStyle='rgba(253,246,236,.9)';
- x.fillText((it.hebrewDate||'')+' '+(it.year||''),cx-48,492);
- // כותרת וקטע
- let y=880;
- x.fillStyle='#ffffff';x.font='700 64px Georgia,serif';
- wrapLines(x,d.title,W-144,2).forEach(l=>{x.fillText(l,W-72,y);y+=78});
- y+=6;x.fillStyle='rgba(253,246,236,.92)';x.font='400 40px Georgia,serif';
- wrapLines(x,d.excerpt,W-144,3).forEach(l=>{x.fillText(l,W-72,y);y+=56});
- // תחתית
- x.strokeStyle='rgba(246,193,119,.65)';x.lineWidth=3;
+}
+function cardFooter(x,W,H,accent,main){
+ x.strokeStyle=accent;x.lineWidth=3;
  x.beginPath();x.moveTo(72,H-118);x.lineTo(W-72,H-118);x.stroke();
- x.fillStyle='#f6c177';x.font='700 36px Georgia,serif';
+ x.direction='rtl';x.textAlign='right';x.fillStyle=accent;x.font='700 36px Georgia,serif';
  x.fillText('הרעיון השבועי',W-72,H-58);
- x.direction='ltr';x.textAlign='left';x.fillStyle='#fdf6ec';x.font='400 32px Georgia,serif';
+ x.direction='ltr';x.textAlign='left';x.fillStyle=main;x.font='400 32px Georgia,serif';
  x.fillText('haraayon-hashavui.netlify.app',72,H-58);
- return new Promise(res=>cv.toBlob(b=>res({blob:b,data:d}),'image/png'));
+}
+async function makeShareCard(it,kind,styleId){
+ const d=shareData(it,kind),W=1080,H=1350,style=styleId||shareStyle();
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+ const x=cv.getContext('2d');
+ const img=await coverImage(it.id);
+ const palettes={
+  burgundy:{bg:['#4a0f1c','#7a1f2b','#c25e1e'],accent:'#f6c177',main:'#fdf6ec',soft:'rgba(253,246,236,.9)',glow:'rgba(255,214,170,.14)'},
+  cream:{bg:['#fdf6ec','#f7e8d2','#eed3ae'],accent:'#a8541a',main:'#5a1a24',soft:'rgba(90,26,36,.85)',glow:'rgba(194,94,30,.14)'},
+  orange:{bg:['#8a3c0d','#c25e1e','#e8913a'],accent:'#ffe3b3',main:'#fffaf2',soft:'rgba(255,250,242,.92)',glow:'rgba(255,227,179,.18)'}
+ };
+ x.direction='rtl';x.textAlign='right';
+ if(style==='cover'){
+  x.fillStyle='#fdf6ec';x.fillRect(0,0,W,H);
+  x.fillStyle='#7a1f2b';x.font='700 46px Georgia,serif';
+  x.fillText('הרעיון השבועי',W-72,86);
+  x.fillStyle='#a8541a';x.font='400 32px Georgia,serif';
+  x.fillText(d.label+' · גיליון '+it.issue,W-72,134);
+  drawCover(x,img,(W-640)/2,170,640,905,24);
+  x.fillStyle='#5a1a24';x.font='700 52px Georgia,serif';
+  wrapLines(x,d.title,W-144,1).forEach(l=>x.fillText(l,W-72,1168));
+  cardFooter(x,W,H,'#a8541a','#5a1a24');
+ }else if(style==='quote'){
+  const g=x.createLinearGradient(0,0,W,H);
+  g.addColorStop(0,'#fdf6ec');g.addColorStop(1,'#f0d9b8');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#7a1f2b';x.font='700 46px Georgia,serif';
+  x.fillText('הרעיון השבועי',W-72,86);
+  x.fillStyle='#a8541a';x.font='400 34px Georgia,serif';
+  x.fillText(d.label+' · גיליון '+it.issue,W-72,138);
+  x.fillStyle='rgba(194,94,30,.35)';x.font='700 220px Georgia,serif';
+  x.fillText('”',W-60,360);
+  let y=330;
+  x.fillStyle='#4a0f1c';x.font='700 62px Georgia,serif';
+  wrapLines(x,d.excerpt||d.title,W-180,7).forEach(l=>{x.fillText(l,W-90,y);y+=88});
+  y+=24;x.fillStyle='#7a1f2b';x.font='700 44px Georgia,serif';
+  wrapLines(x,d.title,W-180,2).forEach(l=>{x.fillText(l,W-90,y);y+=58});
+  if(img)drawCover(x,img,72,H-430,190,269,14);
+  cardFooter(x,W,H,'#a8541a','#5a1a24');
+ }else{
+  const p=palettes[style]||palettes.burgundy;
+  const g=x.createLinearGradient(0,0,W,H);
+  g.addColorStop(0,p.bg[0]);g.addColorStop(.55,p.bg[1]);g.addColorStop(1,p.bg[2]);
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle=p.glow;
+  x.beginPath();x.arc(120,180,300,0,7);x.fill();
+  x.beginPath();x.arc(1010,1180,360,0,7);x.fill();
+  x.fillStyle=p.accent;x.font='700 44px Georgia,serif';
+  x.fillText('הרעיון השבועי',W-72,84);
+  x.fillStyle=p.soft;x.font='400 30px Georgia,serif';
+  x.fillText('עלון שבועי בדרכי החסידות',W-72,128);
+  const cw=430,ch=608,cx=W-72-cw,cy=168;
+  drawCover(x,img,cx,cy,cw,ch,22);
+  x.fillStyle=p.accent;x.font='700 38px Georgia,serif';
+  wrapLines(x,d.label,430,2).forEach((l,i)=>x.fillText(l,cx-48,250+i*50));
+  x.fillStyle=p.main;x.font='700 92px Georgia,serif';
+  x.fillText('גיליון '+it.issue,cx-48,430);
+  x.font='400 36px Georgia,serif';x.fillStyle=p.soft;
+  x.fillText((it.hebrewDate||'')+' '+(it.year||''),cx-48,492);
+  let y=880;
+  x.fillStyle=p.main;x.font='700 64px Georgia,serif';
+  wrapLines(x,d.title,W-144,2).forEach(l=>{x.fillText(l,W-72,y);y+=78});
+  y+=6;x.fillStyle=p.soft;x.font='400 40px Georgia,serif';
+  wrapLines(x,d.excerpt,W-144,3).forEach(l=>{x.fillText(l,W-72,y);y+=56});
+  cardFooter(x,W,H,p.accent,p.main);
+ }
+ return new Promise(res=>cv.toBlob(b=>res({blob:b,data:d,style}),'image/png'));
+}
+async function renderShareCard(wrap,it,kind,style){
+ const preview=wrap.querySelector('.share-preview');
+ preview.innerHTML='<span class="share-loading">יוצר כרטיס…</span>';
+ const ib=wrap.querySelector('#shareImgBtn'),db=wrap.querySelector('#shareDlBtn');
+ ib.disabled=true;db.disabled=true;
+ const {blob,data}=await makeShareCard(it,kind,style);
+ if(!document.getElementById('shareSheet'))return;
+ if(shareState?.url)URL.revokeObjectURL(shareState.url);
+ const url=URL.createObjectURL(blob);
+ shareState={blob,url,it,kind,data,style};
+ preview.innerHTML=`<img src="${url}" alt="כרטיס שיתוף מעוצב לגיליון ${it.issue}">`;
+ ib.disabled=false;db.disabled=false;
+ ib.onclick=shareCardImage;db.onclick=downloadCardImage;
+ wrap.querySelectorAll('.share-style-btn').forEach(b=>{
+  const on=b.dataset.style===style;
+  b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+ });
 }
 async function openShareSheet(id,kind){
  const it=byId(id);if(!it)return;
  closeShareSheet();
+ const style=shareStyle();
  const wrap=document.createElement('div');wrap.id='shareSheet';wrap.className='share-sheet';
  wrap.innerHTML=`<div class="share-backdrop" onclick="closeShareSheet()"></div>
   <div class="share-box" role="dialog" aria-modal="true" aria-label="שיתוף מעוצב">
    <button type="button" class="share-x" aria-label="סגירה" onclick="closeShareSheet()">✕</button>
    <h3>שיתוף מעוצב</h3>
+   <div class="share-styles" role="group" aria-label="סגנון הכרטיס">
+    ${SHARE_STYLES.map(s=>`<button type="button" class="share-style-btn${s.id===style?' on':''}" data-style="${s.id}" aria-pressed="${s.id===style}"><span class="share-swatch" style="background:${s.swatch}"></span>${s.name}</button>`).join('')}
+   </div>
    <div class="share-preview"><span class="share-loading">יוצר כרטיס…</span></div>
    <div class="share-btns">
-    <button type="button" class="btn burg" id="shareImgBtn" disabled>שיתוף התמונה</button>
-    <button type="button" class="btn ghost" id="shareDlBtn" disabled>הורדת התמונה</button>
+    <button type="button" class="btn burg share-wide" id="shareImgBtn" disabled>שיתוף תמונה וקישור</button>
     ${kind==='issue'
-      ?`<button type="button" class="btn ghost" onclick="shareIssueText('${id}')">שיתוף טקסט וקישור</button>`
-      :`<button type="button" class="btn ghost" onclick="shareFullSection('${id}','${kind}Card')">טקסט מלא בוואטסאפ</button>
-        <button type="button" class="btn ghost" onclick="copyFullSection('${id}','${kind}Card')">העתקת טקסט מלא</button>`}
+      ?`<button type="button" class="btn ghost" onclick="shareIssueText('${id}')">שיתוף רגיל</button>`
+      :`<button type="button" class="btn ghost" onclick="shareFullSection('${id}','${kind}Card')">שיתוף רגיל בוואטסאפ</button>`}
+    <button type="button" class="btn ghost" id="shareDlBtn" disabled>הורדת התמונה</button>
+    ${kind==='issue'?''
+      :`<button type="button" class="btn ghost share-wide" onclick="copyFullSection('${id}','${kind}Card')">העתקת טקסט מלא</button>`}
    </div></div>`;
  document.body.appendChild(wrap);
  document.body.style.overflow='hidden';
- try{
-  const {blob,data}=await makeShareCard(it,kind);
-  if(!document.getElementById('shareSheet'))return;
-  const url=URL.createObjectURL(blob);
-  shareState={blob,url,it,kind,data};
-  wrap.querySelector('.share-preview').innerHTML=`<img src="${url}" alt="כרטיס שיתוף מעוצב לגיליון ${it.issue}">`;
-  const ib=wrap.querySelector('#shareImgBtn'),db=wrap.querySelector('#shareDlBtn');
-  ib.disabled=false;db.disabled=false;
-  ib.onclick=shareCardImage;db.onclick=downloadCardImage;
- }catch(e){console.warn(e);wrap.querySelector('.share-preview').innerHTML='<span class="share-loading">יצירת הכרטיס נכשלה</span>'}
+ wrap.querySelectorAll('.share-style-btn').forEach(b=>b.onclick=async()=>{
+  store.set('haraayon-share-style',b.dataset.style);
+  try{await renderShareCard(wrap,it,kind,b.dataset.style)}
+  catch(e){console.warn(e);wrap.querySelector('.share-preview').innerHTML='<span class="share-loading">יצירת הכרטיס נכשלה</span>'}
+ });
+ try{await renderShareCard(wrap,it,kind,style)}
+ catch(e){console.warn(e);wrap.querySelector('.share-preview').innerHTML='<span class="share-loading">יצירת הכרטיס נכשלה</span>'}
 }
 function closeShareSheet(){
  const el=document.getElementById('shareSheet');if(el)el.remove();
@@ -960,11 +1027,20 @@ async function shareCardImage(){
  const {blob,it,data}=shareState;
  const file=new File([blob],'haraayon-'+it.issue+'.png',{type:'image/png'});
  const text=data.title+'\n'+data.label+' · גיליון '+it.issue+' — הרעיון השבועי\n'+data.url;
- if(navigator.canShare&&navigator.canShare({files:[file]})){
-  try{await navigator.share({files:[file],title:data.title,text});return}catch(e){if(e.name==='AbortError')return}
+ if(navigator.share){
+  // תמונה + טקסט + קישור יחד, כך שבוואטסאפ הקישור מגיע מתחת לתמונה
+  const payloads=[
+   {files:[file],title:data.title,text,url:data.url},
+   {files:[file],title:data.title,text}
+  ];
+  for(const payload of payloads){
+   if(navigator.canShare&&!navigator.canShare(payload))continue;
+   try{await navigator.share(payload);return}
+   catch(e){if(e.name==='AbortError')return}
+  }
  }
  downloadCardImage();copyText(text);
- toast('התמונה ירדה והטקסט הועתק');
+ toast('התמונה ירדה והקישור הועתק');
 }
 function downloadCardImage(){
  if(!shareState)return;
