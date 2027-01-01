@@ -127,14 +127,15 @@ async function downloadPdf(id){
 }
 
 // ---- personal settings (saved in browser) ----
-const DEFSET={fs:18,font:'serif',theme:'auto',width:820,lh:1.7,showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
+const DEFSET={fs:18,font:'serif',theme:'auto',width:820,lh:1.7,ws:0,align:'justify',showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
 function sanitizeSettings(raw){
  const out={...DEFSET,...(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{})};
  out.fs=Math.min(28,Math.max(15,+out.fs||DEFSET.fs));
  out.width=[680,820,980].includes(+out.width)?+out.width:DEFSET.width;
- out.lh=({1.6:1.55,1.85:1.7,2.1:1.9})[+out.lh]||([1.55,1.7,1.9].includes(+out.lh)?+out.lh:DEFSET.lh);
+ out.lh=({1.6:1.55,1.85:1.7,2.1:1.9})[+out.lh]||Math.min(2.2,Math.max(1.4,+out.lh||DEFSET.lh));
+ out.ws=Math.min(.3,Math.max(0,+out.ws||0));
  const enums={font:['serif','sans'],theme:['auto','light','dark'],sort:['new','old','likes'],
-  density:['spacious','normal','compact'],accent:['orange','burgundy','gold'],bg:['cream','white','darkpaper']};
+  density:['spacious','normal','compact'],align:['justify','right','center'],accent:['orange','burgundy','gold'],bg:['cream','white','darkpaper']};
  for(const k in enums)if(!enums[k].includes(out[k]))out[k]=DEFSET[k];
  if(out.sort==='likes'&&!remote)out.sort='new';
  for(const k of ['showSummary','showCover','showReaderSummary','showTags','reduceMotion'])out[k]=!!out[k];
@@ -145,6 +146,9 @@ function applySettings(){
  document.documentElement.style.setProperty('--fs',SET.fs+'px');
  document.documentElement.style.setProperty('--reader-w',SET.width+'px');
  document.documentElement.style.setProperty('--lh',SET.lh);
+ document.documentElement.style.setProperty('--ws',SET.ws+'em');
+ document.body.classList.toggle('align-right',SET.align==='right');
+ document.body.classList.toggle('align-center',SET.align==='center');
  document.documentElement.style.setProperty('--read-font',SET.font==='sans'?'Heebo,system-ui,sans-serif':'"Frank Ruhl Libre",serif');
  const dark=SET.theme==='dark'||(SET.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
  document.body.classList.toggle('dark',dark);
@@ -160,7 +164,7 @@ function applySettings(){
  store.set('haraayon-settings',JSON.stringify(SET));
 }
 function setSetting(k,v){
- if(['fs','width','lh'].includes(k))v=+v;
+ if(['fs','width','lh','ws'].includes(k))v=+v;
  SET=sanitizeSettings({...SET,[k]:v});applySettings();
  if(k==='sort')filters.sort=SET.sort;
  const fsVal=$('#fsVal');if(fsVal)fsVal.textContent=SET.fs;
@@ -708,10 +712,19 @@ async function reader(id){
   <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
   <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true">⤴</span><small>שיתוף</small></button>
   <button type="button" title="צבע רקע" aria-label="צבע רקע" onclick="cycleBg()"><span aria-hidden="true">◐</span><small>רקע</small></button>
-  <button type="button" title="הקטנת טקסט" aria-label="הקטנת טקסט" onclick="bumpFont(-1)"><span aria-hidden="true">א−</span><small>הקטנה</small></button>
-  <button type="button" title="הגדלת טקסט" aria-label="הגדלת טקסט" onclick="bumpFont(1)"><span aria-hidden="true">א+</span><small>הגדלה</small></button>
+  <button type="button" id="textBtn" title="עיצוב טקסט" aria-label="עיצוב טקסט" aria-expanded="false" aria-controls="textPanel" onclick="toggleTextPanel(event)"><span aria-hidden="true">א</span><small>טקסט</small></button>
   ${remote?`<button type="button" data-like="${id}" aria-pressed="${liked(id)}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥<small>לייק</small></button>`:''}
  </nav>
+ <div class="text-panel" id="textPanel" hidden role="group" aria-label="עיצוב טקסט">
+  <div class="tp-row"><span>גודל טקסט</span>
+   <span class="tp-font"><button type="button" aria-label="הקטנת טקסט" onclick="bumpFont(-1)">א−</button><b id="tpFs">${SET.fs}</b><button type="button" aria-label="הגדלת טקסט" onclick="bumpFont(1)">א+</button></span></div>
+  <label class="tp-row tp-slider"><span>מרווח שורות <b id="tpLh">${SET.lh.toFixed(2)}</b></span>
+   <input type="range" min="1.4" max="2.2" step="0.05" value="${SET.lh}" aria-label="מרווח בין שורות" oninput="setTextSetting('lh',this.value)"></label>
+  <label class="tp-row tp-slider"><span>מרווח מילים <b id="tpWs">${Math.round(SET.ws*100)}%</b></span>
+   <input type="range" min="0" max="0.3" step="0.01" value="${SET.ws}" aria-label="מרווח בין מילים" oninput="setTextSetting('ws',this.value)"></label>
+  <div class="tp-row"><span>יישור פסקאות</span>
+   <button type="button" class="tp-align" id="tpAlign" onclick="cycleAlign()" aria-label="החלפת יישור פסקאות">${alignLabel()}</button></div>
+ </div>
  ${resumeAt>600&&!urlParams.get('hl')&&!urlParams.get('sec')?`<p class="sub" style="text-align:center"><button class="btn ghost" onclick="scrollTo({top:${resumeAt},behavior:scrollBehavior()})">המשך מהמקום שעצרת ↓</button></p>`:''}
  ${heads.length>1?`<details class="toc"><summary><b>תוכן העניינים</b></summary><ol>${heads.map((h,i)=>`<li><button type="button" class="toc-link" onclick="document.getElementById('sec-${i}')?.scrollIntoView({behavior:scrollBehavior()})">${esc(h)}</button></li>`).join('')}</ol></details>`:''}
  ${it.incomplete?'<p class="sub" style="text-align:center">שים לב: בקובץ המקורי נמצא עמוד אחד בלבד.</p>':''}
@@ -922,7 +935,11 @@ function settingsPage(){
   ${chk('showCover','תמונות חזית')}
   ${chk('reduceMotion','צמצום אנימציות')}
   <details class="set-more"><summary>עוד אפשרויות</summary>
-   <label class="set-row"><span>ריווח שורות</span>${sel('lh',[['1.55','צפוף'],['1.7','רגיל'],['1.9','מרווח']])}</label>
+   <label class="set-row"><span>מרווח שורות <b>${SET.lh.toFixed(2)}</b></span>
+    <input type="range" min="1.4" max="2.2" step="0.05" value="${SET.lh}" oninput="setTextSetting('lh',this.value);this.previousElementSibling.querySelector('b').textContent=SET.lh.toFixed(2)"></label>
+   <label class="set-row"><span>מרווח מילים <b>${Math.round(SET.ws*100)}%</b></span>
+    <input type="range" min="0" max="0.3" step="0.01" value="${SET.ws}" oninput="setTextSetting('ws',this.value);this.previousElementSibling.querySelector('b').textContent=Math.round(SET.ws*100)+'%'"></label>
+   <label class="set-row"><span>יישור פסקאות</span>${sel('align',[['justify','שווה'],['right','ימין'],['center','מרכז']])}</label>
    <label class="set-row"><span>רקע</span>${sel('bg',[['cream','קרם'],['white','לבן']])}</label>
    <label class="set-row"><span>צבע הדגשה</span>${sel('accent',[['orange','כתום'],['burgundy','בורדו'],['gold','זהב']])}</label>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
@@ -1257,7 +1274,25 @@ function updateProgress(){
 }
 addEventListener('scroll',updateProgress,{passive:true});
 // ---- mobile: menu, bottom bar, swipe, pinch ----
-function bumpFont(d){SET.fs=Math.min(28,Math.max(15,SET.fs+d));applySettings()}
+function bumpFont(d){SET.fs=Math.min(28,Math.max(15,SET.fs+d));applySettings();
+ const v=$('#tpFs');if(v)v.textContent=SET.fs;const fv=$('#fsVal');if(fv)fv.textContent=SET.fs}
+function alignLabel(){return SET.align==='right'?'ימין':SET.align==='center'?'מרכז':'שווה'}
+function setTextSetting(k,v){SET=sanitizeSettings({...SET,[k]:+v});applySettings();
+ const lh=$('#tpLh');if(lh)lh.textContent=SET.lh.toFixed(2);
+ const ws=$('#tpWs');if(ws)ws.textContent=Math.round(SET.ws*100)+'%'}
+function cycleAlign(){const order=['justify','right','center'];
+ SET=sanitizeSettings({...SET,align:order[(order.indexOf(SET.align)+1)%order.length]});
+ applySettings();const b=$('#tpAlign');if(b)b.textContent=alignLabel();
+ toast('יישור: '+alignLabel())}
+function toggleTextPanel(e){if(e)e.stopPropagation();
+ const p=$('#textPanel'),btn=$('#textBtn');if(!p)return;
+ const open=p.hidden;p.hidden=!open;
+ if(btn){btn.setAttribute('aria-expanded',open);btn.classList.toggle('on',open)}}
+function closeTextPanel(){const p=$('#textPanel'),btn=$('#textBtn');
+ if(p&&!p.hidden){p.hidden=true;if(btn){btn.setAttribute('aria-expanded','false');btn.classList.remove('on')}}}
+document.addEventListener('click',e=>{
+ if(!e.target.closest('#textPanel,#textBtn'))closeTextPanel()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeTextPanel()});
 const menuBtn=$('#menuBtn'),mainNav=$('#mainNav');
 menuBtn.onclick=()=>{
  const open=mainNav.classList.toggle('open');
@@ -1286,7 +1321,7 @@ addEventListener('touchstart',e=>{
   touchStart=null;return;
  }
  const t=e.touches[0];
- if(e.target.closest('a,button,input,select,textarea,.float-actions,.toc,details')){touchStart=null;return}
+ if(e.target.closest('a,button,input,select,textarea,.float-actions,.text-panel,.toc,details')){touchStart=null;return}
  touchStart={x:t.clientX,y:t.clientY,time:Date.now()};
 },{passive:true});
 addEventListener('touchmove',e=>{
