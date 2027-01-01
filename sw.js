@@ -4,7 +4,7 @@
 // לעדכון: שנו את CACHE_VERSION (המטמונים הישנים יימחקו ב-activate).
 'use strict';
 
-const CACHE_VERSION = 'haraayon-v25-2027-01-01j';
+const CACHE_VERSION = 'haraayon-v26-2027-01-01k';
 const SHELL_CACHE = CACHE_VERSION + '-shell';
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE];
