@@ -501,3 +501,6 @@ body.bg-darkpaper{--bg:#1d1712;--card:#2a211a;--paper:#241c16;--ink:#f2e7d8;--mu
 /* הזחה קטנה בתחילת פסקה בטקסט הקריאה (בקשת שלומי 1/1/2027); ראשונה אחרי כותרת בלי הזחה */
 .paper p{text-indent:1.1em;margin-bottom:.55em}
 .paper h2+p,.paper>p:first-child,.box p:first-of-type{text-indent:0}
+
+/* סוגריים (הפניות למראה מקום) קטנים מעט בטקסט הקריאה (בקשת שלומי 1/1/2027) */
+.paper .paren{font-size:.85em}

@@ -660,7 +660,8 @@ function all(){
  <h3>מועדים</h3><div class="quick-links">${holidays.map(([h,n])=>`<button type="button" class="chip" data-h="${esc(h)}" onclick="setFilter('holiday',this.dataset.h)">${esc(h)} · ${n}</button>`).join('')}</div></div>`:''}
  <div id="list"></div>`;renderList();
 }
-function paras(ps){return ps.map(p=>`<p>${esc(p)}</p>`).join('')}
+function parenSmall(t){let out='',depth=0,start=-1;for(let i=0;i<t.length;i++){const c=t[i];if(c==='('){if(depth===0)start=i;depth++}else if(c===')'&&depth>0){depth--;if(depth===0&&start>=0){out+='<span class="paren">'+esc(t.slice(start,i+1))+'</span>';start=-1;continue}}if(depth===0)out+=esc(c)}if(start>=0)out+=esc(t.slice(start));return out}
+function paras(ps){return ps.map(p=>`<p>${parenSmall(String(p))}</p>`).join('')}
 async function reader(id){
  const idx=DATA.findIndex(x=>x.id===id),cat=DATA[idx];
  if(!cat){app.innerHTML='<div class="empty">העלון לא נמצא.<br><a class="btn burg" href="#/all">לחיפוש בארכיון</a></div>';return}
