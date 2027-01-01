@@ -336,7 +336,11 @@ function readUrlState(){
  if(JSON.stringify(next)!==JSON.stringify(filters)){filters=next;shownCount=24;filterPick=''}
 }
 function onSearch(v){filters.q=v;shownCount=24;syncUrl();clearTimeout(searchTimer);
- searchTimer=setTimeout(()=>{saveRecent(v);renderList()},350)}
+ /* pamphlet results first: topics/discover and recent searches step aside
+    the moment typing starts, before the (short) debounce fires */
+ const disc=$('.discover');if(disc)disc.hidden=filtersActive();
+ const rec=$('#recentSearches');if(rec)rec.hidden=!!v.trim();
+ searchTimer=setTimeout(()=>{saveRecent(v);renderList()},120)}
 /* filters are added one at a time via the "+ הוספת מסנן" button;
    nothing is shown until the user asks for it */
 let filterPick=''; // '' closed · 'menu' choosing a type · otherwise the type being added
@@ -383,17 +387,24 @@ function cancelFilterPick(){filterPick='';refreshSearchBar()}
 let suggestItems=[],suggestSel=-1;
 function suggestionsFor(q){
  q=norm(q.trim());if(q.length<2)return [];
- const out=[],seen=new Set();
- const add=(label,kind,value)=>{const k=label+'|'+kind;if(!seen.has(k)&&norm(label).includes(q)){seen.add(k);out.push({label,kind,value:value??label})}};
- DATA.forEach(it=>{if(it.parsha)add('פרשת '+it.parsha,'פרשה',it.parsha);
-  if(it.chumash)add('חומש '+it.chumash,'חומש',it.chumash);
-  (it.holidays||[]).forEach(h=>add(h,'מועד',h));
-  add(it.title,'כותרת');
-  (it.tags||[]).forEach(t=>add(t,'נושא',t));
-  (it.headings||[]).forEach(h=>add(h,'כותרת ביניים'));
-  if(it.storyCard&&it.storyCard.heading)add(it.storyCard.heading,'סיפור');
+ /* matching pamphlets first (newest first), then parsha/topic/other
+    suggestions below them */
+ const pamphlets=[],others=[],seen=new Set();
+ const addOther=(label,kind,value)=>{const k=label+'|'+kind;if(label&&!seen.has(k)&&norm(label).includes(q)){seen.add(k);others.push({label,kind,value:value??label})}};
+ [...DATA].reverse().forEach(it=>{
+  const title=it.shortTitle||it.title||'';
+  if(norm(title).includes(q)||(it.parsha&&norm('פרשת '+it.parsha).includes(q))||String(it.issue||'').startsWith(q))
+   pamphlets.push({label:title||('גיליון '+it.issue),kind:'גיליון '+it.issue,value:it.id,issue:true});
  });
- return out.slice(0,8);
+ DATA.forEach(it=>{if(it.parsha)addOther('פרשת '+it.parsha,'פרשה',it.parsha);
+  (it.holidays||[]).forEach(h=>addOther(h,'מועד',h));
+  (it.tags||[]).forEach(t=>addOther(t,'נושא',t));
+  if(it.chumash)addOther('חומש '+it.chumash,'חומש',it.chumash);
+  (it.headings||[]).forEach(h=>addOther(h,'כותרת ביניים'));
+  if(it.storyCard&&it.storyCard.heading)addOther(it.storyCard.heading,'סיפור');
+ });
+ const top=pamphlets.slice(0,5);
+ return [...top,...others.slice(0,8-top.length)];
 }
 function showSuggest(input){
  const box=$('#suggest');if(!box)return;
@@ -407,6 +418,7 @@ function hideSuggest(){const b=$('#suggest');if(b)b.hidden=true;
  const input=$('#searchInput');if(input){input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')}}
 function pickSuggest(i){
  const x=suggestItems[i];if(!x)return;hideSuggest();shownCount=24;
+ if(x.issue){location.hash='#/issue/'+x.value;return}
  const kindMap={'פרשה':'parsha','חומש':'chumash','מועד':'holiday','נושא':'tag'};
  if(kindMap[x.kind]){filters={q:'',year:'',chumash:'',parsha:'',tag:'',holiday:'',sort:'rel'};filters[kindMap[x.kind]]=x.value;syncUrl();render();return}
  filters.q='"'+x.label.replace(/"/g,'')+'"';syncUrl();saveRecent(x.label);render();
@@ -562,6 +574,7 @@ function renderList(){
  const el=$('#list');if(!el)return;
  const clearBtn=$('#clearSearchBtn');if(clearBtn)clearBtn.hidden=!filtersActive();
  const recent=$('#recentSearches');if(recent)recent.hidden=!!filters.q;
+ const disc=$('.discover');if(disc)disc.hidden=filtersActive();
  if(filters.q.trim()&&!/^\d+$/.test(filters.q.trim())&&!searchLoaded){
   el.innerHTML='<div class="loading">מחפש בכל העלונים…</div>';
   ensureSearch().then(renderList).catch(()=>{el.innerHTML='<div class="empty">החיפוש נכשל, נסו שוב.</div>'});
@@ -662,7 +675,7 @@ function all(){
  app.innerHTML=`<h2 class="section">חיפוש וגילוי</h2><p class="sub">מילה, ביטוי, פרשה, נושא או מספר גיליון</p>${searchBar()}
  ${!filtersActive()?`<div class="discover"><h3>נושאים</h3><div class="topic-grid">${topicTiles()}</div>
  <h3>מועדים</h3><div class="quick-links">${holidays.map(([h,n])=>`<button type="button" class="chip" data-h="${esc(h)}" onclick="setFilter('holiday',this.dataset.h)">${esc(h)} · ${n}</button>`).join('')}</div></div>`:''}
- <div id="list"></div>`;renderList();
+ <div id="list"></div>`;ensureSearch().catch(()=>{});renderList();
 }
 function parenSmall(t){let out='',depth=0,start=-1;for(let i=0;i<t.length;i++){const c=t[i];if(c==='('){if(depth===0)start=i;depth++}else if(c===')'&&depth>0){depth--;if(depth===0&&start>=0){out+='<span class="paren">'+esc(t.slice(start,i+1))+'</span>';start=-1;continue}}if(depth===0)out+=esc(c)}if(start>=0)out+=esc(t.slice(start));return out}
 function paras(ps){return ps.map(p=>`<p>${parenSmall(String(p))}</p>`).join('')}
