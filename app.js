@@ -493,7 +493,7 @@ function card(it,i=0,snips=null){
     :`<p class="hook">${esc(hookOf(it))}</p>${SET.showSummary?`<details class="card-sum"><summary>תקציר מלא</summary><div class="card-summary">${summaryPartsHtml(it)}<div class="ai-note">נוצר באמצעות AI</div></div></details>`:''}`}
    ${SET.showTags&&(it.tags||[]).length?`<div class="tags">${it.tags.filter(t=>t!=='שבת'&&t!=='הרבי').slice(0,3).map(t=>`<button type="button" class="tag" data-tag="${esc(t)}" onclick="goTag(this.dataset.tag)" aria-label="סינון לפי נושא ${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}</div>
   <div class="card-actions"><a class="btn burg" href="#/issue/${it.id}">לקריאה</a>
-   <button class="iconbtn" onclick="downloadPdf('${it.id}')" title="PDF מקורי" aria-label="הורדת PDF גיליון ${it.issue}">⬇</button>
+   <button class="iconbtn" onclick="downloadPdf('${it.id}')" title="PDF מקורי" aria-label="הורדת PDF גיליון ${it.issue}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg></button>
    <button class="iconbtn ${favs.has(it.id)?'on':''}" data-fav="${it.id}" data-fav-title="1" aria-pressed="${favs.has(it.id)}" title="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(it.id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${it.id}')">★</button>
    ${remote?`<button class="iconbtn ${liked(it.id)?'on':''}" data-like="${it.id}" aria-pressed="${liked(it.id)}" title="לייק" aria-label="לייק" onclick="toggleLike('${it.id}')">♥</button>`:''}</div>
   </div></article>`;
@@ -721,9 +721,9 @@ async function reader(id){
    <div class="rp-label" id="rpLabel">התחלתם לקרוא</div></div>`})()}
  <div class="ornament">✦ ✦ ✦</div>
  <nav class="float-actions" aria-label="פעולות בעלון">
-  <button type="button" title="PDF" aria-label="PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true">⬇</span><small>PDF</small></button>
+  <button type="button" title="PDF" aria-label="PDF" onclick="downloadPdf('${id}')"><span aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg></span><small>PDF</small></button>
   <button type="button" data-fav="${id}" data-fav-title="1" aria-pressed="${favs.has(id)}" class="${favs.has(id)?'on':''}" title="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" aria-label="${favs.has(id)?'הסר מהמועדפים':'הוסף למועדפים'}" onclick="toggleFav('${id}')"><span aria-hidden="true">★</span><small>מועדפים</small></button>
-  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true">⤴</span><small>שיתוף</small></button>
+  <button type="button" title="שיתוף" aria-label="שיתוף" onclick="shareIssue('${id}')"><span aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></span><small>שיתוף</small></button>
   <button type="button" title="צבע רקע" aria-label="צבע רקע" onclick="cycleBg()"><span aria-hidden="true">◐</span><small>רקע</small></button>
   <button type="button" id="textBtn" title="עיצוב טקסט" aria-label="עיצוב טקסט" aria-expanded="false" aria-controls="textPanel" onclick="toggleTextPanel(event)"><span aria-hidden="true">א</span><small>טקסט</small></button>
   ${remote?`<button type="button" data-like="${id}" aria-pressed="${liked(id)}" class="${liked(id)?'on':''}" title="לייק" aria-label="לייק" onclick="toggleLike('${id}')">♥<small>לייק</small></button>`:''}

@@ -536,3 +536,5 @@ body.dark .toc-chev{color:var(--orange2)}
 .toc-link{display:block;width:100%;padding:10px 4px;min-height:44px}
 .toc-link:active{background:rgba(232,145,58,.14)}
 .resume-btn{min-height:48px}
+
+.float-actions svg,.iconbtn svg{display:block;margin:0 auto}
