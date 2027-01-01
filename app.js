@@ -125,6 +125,28 @@ async function downloadPdf(id){
   if(win)win.close();alert('פתיחת ה־PDF נכשלה. בדקו את החיבור ונסו שוב.');
  }finally{pdfBusy.delete(id)}
 }
+async function printPdf(id){
+ if(pdfBusy.has(id))return; pdfBusy.add(id);
+ toast('מכין להדפסה…');const win=window.open('','_blank');
+ try{
+  const r=await fetch('pdfs-b64/'+id+'.txt');
+  if(!r.ok)throw new Error(r.status);
+  const b64=(await r.text()).trim();
+  const bin=atob(b64),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  if(win){win.location.href=url;
+   const tryPrint=()=>{try{win.focus();win.print()}catch(e){}};
+   win.addEventListener&&win.addEventListener('load',()=>setTimeout(tryPrint,600));
+   setTimeout(tryPrint,1800);
+  }else{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';
+   document.body.appendChild(a);a.click();a.remove()}
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
+ }catch(e){
+  console.warn('pdf print failed',e);
+  if(win)win.close();alert('פתיחת ה־PDF להדפסה נכשלה. בדקו את החיבור ונסו שוב.');
+ }finally{pdfBusy.delete(id)}
+}
 
 // ---- personal settings (saved in browser) ----
 const DEFSET={fs:18,font:'serif',theme:'auto',width:820,lh:1.7,ws:0,align:'justify',showSummary:true,showCover:true,sort:'new',density:'normal',showReaderSummary:true,showTags:true,accent:'orange',bg:'cream',reduceMotion:false};
@@ -709,7 +731,7 @@ async function reader(id){
   encodeURIComponent('טעות בגיליון '+cat.issue)+'&body='+
   encodeURIComponent('גיליון '+cat.issue+' ('+(cat.parsha||'')+'):\n\n');
  app.innerHTML=`<article class="reader">
- <p class="back-row"><button type="button" class="btn ghost" onclick="goBack()">→ חזרה</button></p>
+ <p class="back-row"><button type="button" class="btn ghost" onclick="goBack()">→ חזרה</button><button type="button" class="btn burg print-btn" onclick="printPdf('${id}')" aria-label="הדפסת העלון"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>הדפסת העלון</button></p>
  <div class="reader-head"><div class="parsha">${esc(issueLabel(cat))}</div>
  <div class="meta">${['גיליון '+cat.issue,cat.hebrewDate,cat.year,cat.gregorianDate?cat.gregorianDate.split('-').reverse().join('.'):'',cat.readingMinutes?'כ־'+cat.readingMinutes+' דקות קריאה':''].filter(Boolean).map(esc).join(' · ')}</div></div>
  <h1>${esc(it.title)}</h1>${it.subtitle?`<p class="subtitle">${esc(it.subtitle)}</p>`:''}
