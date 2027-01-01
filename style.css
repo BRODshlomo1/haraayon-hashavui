@@ -538,3 +538,16 @@ body.dark .toc-chev{color:var(--orange2)}
 .resume-btn{min-height:48px}
 
 .float-actions svg,.iconbtn svg{display:block;margin:0 auto}
+
+/* שיתוף מעוצב */
+.share-sheet{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center}
+.share-backdrop{position:absolute;inset:0;background:rgba(40,8,14,.55)}
+.share-box{position:relative;background:var(--paper,#fdf6ec);color:var(--ink,#3a2320);width:min(480px,100%);max-height:94dvh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -12px 44px rgba(0,0,0,.35)}
+@media(min-width:640px){.share-sheet{align-items:center}.share-box{border-radius:22px}}
+.share-box h3{margin:0 0 12px;font-size:22px;color:var(--burgundy,#7a1f2b)}
+.share-x{position:absolute;inset-inline-end:12px;top:10px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(122,31,43,.08);font-size:17px;cursor:pointer}
+.share-preview{display:flex;justify-content:center;background:rgba(122,31,43,.06);border-radius:16px;padding:12px;min-height:280px;align-items:center}
+.share-preview img{width:min(320px,82vw);height:auto;border-radius:14px;box-shadow:0 14px 36px rgba(60,10,20,.35)}
+.share-loading{color:var(--muted,#8a6f66);font-weight:700}
+.share-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.share-btns .btn{min-height:50px;font-size:16px}

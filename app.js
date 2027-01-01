@@ -655,6 +655,7 @@ function home(){
   <div class="pitgam-actions">
    <button type="button" onclick="copyFullSection('${pitIt.id}','pitgamCard')">העתקה</button>
    <button type="button" onclick="shareFullSection('${pitIt.id}','pitgamCard')"><span class="wa-icon" aria-hidden="true">✆</span> שיתוף</button>
+   <button type="button" onclick="openShareSheet('${pitIt.id}','pitgam')">כרטיס מעוצב</button>
    <a href="#/issue/${pitIt.id}?sec=pitgam">גיליון ${pitIt.issue} ←</a>
   </div></section>`:''}
  <section class="mag-sec"><div class="mag-head"><h2>לפי נושא</h2><a href="#/all">חיפוש ←</a></div><div class="topic-grid">${topicTiles()}</div></section>
@@ -814,13 +815,7 @@ async function addComment(id){
  if(remote){try{await sb('comments',{method:'POST',body:JSON.stringify({issue_id:id,name,body})})}catch(e){alert('שליחת התגובה נכשלה');return}}
  (comments[id]=comments[id]||[]).push(c);if(!remote)saveLocal();render();
 }
-function shareIssue(id){
- const it=byId(id);if(!it)return;
- const url=new URL('issue/'+id+'.html',location.href).href;
- const text='„'+hookOf(it)+'”\n'+issueLabel(it)+' · גיליון '+it.issue+' — '+it.title+'\nהרעיון השבועי';
- if(navigator.share)navigator.share({title:it.title,text,url}).catch(()=>{});
- else copyText(text+'\n'+url);
-}
+function shareIssue(id){openShareSheet(id,'issue')}
 
 async function fullSectionText(id,key){
  const it=byId(id);if(!it)return '';
@@ -842,6 +837,149 @@ async function shareFullSection(id,key){
  const text=await fullSectionText(id,key);
  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');
 }
+
+// ---- שיתוף מעוצב: כרטיס תמונה בסגנון ספוטיפיי ----
+let shareState=null;
+function shareData(it,kind){
+ const url=kind==='issue'?new URL('issue/'+it.id+'.html',location.href).href
+  :new URL('#/issue/'+it.id+'?sec='+kind,location.href).href;
+ if(kind==='story')return{label:'הסיפור השבועי',title:it.storyCard?.heading||'הסיפור השבועי',
+  excerpt:it.storyCard?.opening||'',url};
+ if(kind==='pitgam')return{label:'פתגם המלך',title:it.pitgamCard?.heading||'פתגם המלך',
+  excerpt:it.pitgamCard?.full||it.pitgamCard?.opening||'',url};
+ return{label:issueLabel(it),title:it.title,excerpt:hookOf(it),url};
+}
+async function coverImage(id){
+ try{
+  if(!coverCache[id]){const r=await fetch('covers-b64/'+id+'.txt');if(!r.ok)return null;
+   const bin=atob((await r.text()).trim()),bytes=new Uint8Array(bin.length);
+   for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+   coverCache[id]=URL.createObjectURL(new Blob([bytes],{type:'image/webp'}));}
+  const img=new Image();img.src=coverCache[id];await img.decode();return img;
+ }catch(_){return null}
+}
+function wrapLines(ctx,text,maxW,maxLines){
+ const words=String(text||'').replace(/\s+/g,' ').trim().split(' '),lines=[];let line='';
+ for(const w of words){
+  const t=line?line+' '+w:w;
+  if(ctx.measureText(t).width>maxW&&line){lines.push(line);line=w;if(lines.length===maxLines)break}
+  else line=t;
+ }
+ if(lines.length<maxLines&&line)lines.push(line);
+ if(lines.length===maxLines){
+  let last=lines[maxLines-1];
+  while(ctx.measureText(last+'…').width>maxW&&last.includes(' '))last=last.slice(0,last.lastIndexOf(' '));
+  lines[maxLines-1]=last+'…';
+ }
+ return lines;
+}
+async function makeShareCard(it,kind){
+ const d=shareData(it,kind),W=1080,H=1350;
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+ const x=cv.getContext('2d');
+ const g=x.createLinearGradient(0,0,W,H);
+ g.addColorStop(0,'#4a0f1c');g.addColorStop(.55,'#7a1f2b');g.addColorStop(1,'#c25e1e');
+ x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='rgba(255,214,170,.14)';
+ x.beginPath();x.arc(120,180,300,0,7);x.fill();
+ x.beginPath();x.arc(1010,1180,360,0,7);x.fill();
+ x.direction='rtl';x.textAlign='right';
+ // לוגו למעלה
+ x.fillStyle='#f6c177';x.font='700 44px Georgia,serif';
+ x.fillText('הרעיון השבועי',W-72,84);
+ x.fillStyle='rgba(253,246,236,.85)';x.font='400 30px Georgia,serif';
+ x.fillText('עלון שבועי בדרכי החסידות',W-72,128);
+ // שער
+ const img=await coverImage(it.id),cw=430,ch=608,cx=W-72-cw,cy=168;
+ x.save();x.shadowColor='rgba(0,0,0,.45)';x.shadowBlur=42;x.shadowOffsetY=16;
+ x.fillStyle='#fdf6ec';
+ x.beginPath();x.roundRect(cx,cy,cw,ch,22);x.fill();x.restore();
+ if(img){x.save();x.beginPath();x.roundRect(cx,cy,cw,ch,22);x.clip();
+  const sc=Math.max(cw/img.width,ch/img.height),dw=img.width*sc,dh=img.height*sc;
+  x.drawImage(img,cx+(cw-dw)/2,cy+(ch-dh)/2,dw,dh);x.restore();}
+ // תווית + גיליון משמאל לשער
+ x.fillStyle='#f6c177';x.font='700 38px Georgia,serif';x.textAlign='right';
+ wrapLines(x,d.label,430,2).forEach((l,i)=>x.fillText(l,cx-48,250+i*50));
+ x.fillStyle='#fdf6ec';x.font='700 92px Georgia,serif';
+ x.fillText('גיליון '+it.issue,cx-48,430);
+ x.font='400 36px Georgia,serif';x.fillStyle='rgba(253,246,236,.9)';
+ x.fillText((it.hebrewDate||'')+' '+(it.year||''),cx-48,492);
+ // כותרת וקטע
+ let y=880;
+ x.fillStyle='#ffffff';x.font='700 64px Georgia,serif';
+ wrapLines(x,d.title,W-144,2).forEach(l=>{x.fillText(l,W-72,y);y+=78});
+ y+=6;x.fillStyle='rgba(253,246,236,.92)';x.font='400 40px Georgia,serif';
+ wrapLines(x,d.excerpt,W-144,3).forEach(l=>{x.fillText(l,W-72,y);y+=56});
+ // תחתית
+ x.strokeStyle='rgba(246,193,119,.65)';x.lineWidth=3;
+ x.beginPath();x.moveTo(72,H-118);x.lineTo(W-72,H-118);x.stroke();
+ x.fillStyle='#f6c177';x.font='700 36px Georgia,serif';
+ x.fillText('הרעיון השבועי',W-72,H-58);
+ x.direction='ltr';x.textAlign='left';x.fillStyle='#fdf6ec';x.font='400 32px Georgia,serif';
+ x.fillText('haraayon-hashavui.netlify.app',72,H-58);
+ return new Promise(res=>cv.toBlob(b=>res({blob:b,data:d}),'image/png'));
+}
+async function openShareSheet(id,kind){
+ const it=byId(id);if(!it)return;
+ closeShareSheet();
+ const wrap=document.createElement('div');wrap.id='shareSheet';wrap.className='share-sheet';
+ wrap.innerHTML=`<div class="share-backdrop" onclick="closeShareSheet()"></div>
+  <div class="share-box" role="dialog" aria-modal="true" aria-label="שיתוף מעוצב">
+   <button type="button" class="share-x" aria-label="סגירה" onclick="closeShareSheet()">✕</button>
+   <h3>שיתוף מעוצב</h3>
+   <div class="share-preview"><span class="share-loading">יוצר כרטיס…</span></div>
+   <div class="share-btns">
+    <button type="button" class="btn burg" id="shareImgBtn" disabled>שיתוף התמונה</button>
+    <button type="button" class="btn ghost" id="shareDlBtn" disabled>הורדת התמונה</button>
+    ${kind==='issue'
+      ?`<button type="button" class="btn ghost" onclick="shareIssueText('${id}')">שיתוף טקסט וקישור</button>`
+      :`<button type="button" class="btn ghost" onclick="shareFullSection('${id}','${kind}Card')">טקסט מלא בוואטסאפ</button>
+        <button type="button" class="btn ghost" onclick="copyFullSection('${id}','${kind}Card')">העתקת טקסט מלא</button>`}
+   </div></div>`;
+ document.body.appendChild(wrap);
+ document.body.style.overflow='hidden';
+ try{
+  const {blob,data}=await makeShareCard(it,kind);
+  if(!document.getElementById('shareSheet'))return;
+  const url=URL.createObjectURL(blob);
+  shareState={blob,url,it,kind,data};
+  wrap.querySelector('.share-preview').innerHTML=`<img src="${url}" alt="כרטיס שיתוף מעוצב לגיליון ${it.issue}">`;
+  const ib=wrap.querySelector('#shareImgBtn'),db=wrap.querySelector('#shareDlBtn');
+  ib.disabled=false;db.disabled=false;
+  ib.onclick=shareCardImage;db.onclick=downloadCardImage;
+ }catch(e){console.warn(e);wrap.querySelector('.share-preview').innerHTML='<span class="share-loading">יצירת הכרטיס נכשלה</span>'}
+}
+function closeShareSheet(){
+ const el=document.getElementById('shareSheet');if(el)el.remove();
+ document.body.style.overflow='';
+ if(shareState?.url)URL.revokeObjectURL(shareState.url);
+ shareState=null;
+}
+async function shareCardImage(){
+ if(!shareState)return;
+ const {blob,it,data}=shareState;
+ const file=new File([blob],'haraayon-'+it.issue+'.png',{type:'image/png'});
+ const text=data.title+'\n'+data.label+' · גיליון '+it.issue+' — הרעיון השבועי\n'+data.url;
+ if(navigator.canShare&&navigator.canShare({files:[file]})){
+  try{await navigator.share({files:[file],title:data.title,text});return}catch(e){if(e.name==='AbortError')return}
+ }
+ downloadCardImage();copyText(text);
+ toast('התמונה ירדה והטקסט הועתק');
+}
+function downloadCardImage(){
+ if(!shareState)return;
+ const a=document.createElement('a');a.href=shareState.url;
+ a.download='haraayon-'+shareState.it.issue+'.png';
+ document.body.appendChild(a);a.click();a.remove();
+}
+function shareIssueText(id){
+ const it=byId(id);if(!it)return;
+ const url=new URL('issue/'+id+'.html',location.href).href;
+ const text='„'+hookOf(it)+'”\n'+issueLabel(it)+' · גיליון '+it.issue+' — '+it.title+'\nהרעיון השבועי';
+ if(navigator.share)navigator.share({title:it.title,text,url}).catch(()=>{});
+ else copyText(text+'\n'+url);
+}
+
 function goTop(){window.scrollTo({top:0,left:0,behavior:document.body.classList.contains('reduce-motion')?'auto':'smooth'})}
 function cycleBg(){
  const order=['cream','white','darkpaper'];
@@ -891,6 +1029,7 @@ function renderSecList(kind){
     <a class="btn burg" href="#/issue/${it.id}?sec=${kind}">${kind==='story'?'לקריאת הסיפור':'לקריאת הפתגם'}</a>
     <button type="button" class="btn ghost" onclick="copyFullSection('${it.id}','${key}')">העתקה</button>
     <button type="button" class="btn ghost wa-btn" onclick="shareFullSection('${it.id}','${key}')"><span class="wa-icon" aria-hidden="true">✆</span> וואטסאפ</button>
+    <button type="button" class="btn ghost" onclick="openShareSheet('${it.id}','${kind}')">כרטיס מעוצב</button>
    </div></article>`}).join('')}</div>`
   :'<div class="empty">לא נמצאו תוצאות.</div>';
 }
