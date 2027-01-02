@@ -552,7 +552,7 @@ body.dark .toc-chev{color:var(--orange2)}
 .share-preview img{width:min(320px,82vw);height:auto;border-radius:14px;box-shadow:0 14px 36px rgba(60,10,20,.35)}
 .share-loading{color:var(--muted,#8a6f66);font-weight:700}
 .share-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-.share-btns .btn{min-height:50px;font-size:16px}
+.share-btns .btn{min-height:50px;font-size:16px;justify-content:center;text-align:center}
 .share-styles{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
 .share-styles::-webkit-scrollbar{display:none}
 .share-style-btn{flex:0 0 auto;display:flex;align-items:center;gap:7px;min-height:44px;padding:8px 14px;border:1.5px solid var(--line,#e3d3c4);border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:700;cursor:pointer}

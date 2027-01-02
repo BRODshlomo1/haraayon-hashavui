@@ -870,13 +870,27 @@ function shareData(it,kind){
   excerpt:it.pitgamCard?.full||it.pitgamCard?.opening||'',url};
  return{label:issueLabel(it),title:it.title,excerpt:hookOf(it),url};
 }
+const coverImgCache={};
+function withTimeout(promise,ms){
+ return Promise.race([promise,new Promise(r=>setTimeout(()=>r(null),ms))]);
+}
 async function coverImage(id){
+ // עם גבול זמן: אם טעינת השער או פענוחו נתקעים, הכרטיס יוצא בלי תמונה
+ // במקום להיתקע על „יוצר כרטיס…”.
+ if(coverImgCache[id])return coverImgCache[id];
  try{
-  if(!coverCache[id]){const r=await fetch('covers-b64/'+id+'.txt');if(!r.ok)return null;
+  if(!coverCache[id]){
+   const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),1500);
+   let r;try{r=await fetch('covers-b64/'+id+'.txt',{signal:ctrl.signal})}finally{clearTimeout(timer)}
+   if(!r.ok)return null;
    const bin=atob((await r.text()).trim()),bytes=new Uint8Array(bin.length);
    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
    coverCache[id]=URL.createObjectURL(new Blob([bytes],{type:'image/webp'}));}
-  const img=new Image();img.src=coverCache[id];await img.decode();return img;
+  const img=new Image();
+  const loaded=new Promise(res=>{img.onload=()=>res(img);img.onerror=()=>res(null);img.src=coverCache[id]});
+  const ok=await withTimeout(loaded,1500);
+  if(ok)coverImgCache[id]=ok;
+  return ok;
  }catch(_){return null}
 }
 function wrapLines(ctx,text,maxW,maxLines){
@@ -907,8 +921,8 @@ function shareStyle(){
 }
 function drawCover(x,img,cx,cy,cw,ch,r){
  x.save();x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=38;x.shadowOffsetY=14;
- x.fillStyle='#fdf6ec';x.beginPath();x.roundRect(cx,cy,cw,ch,r);x.fill();x.restore();
- if(img){x.save();x.beginPath();x.roundRect(cx,cy,cw,ch,r);x.clip();
+ x.fillStyle='#fdf6ec';x.beginPath();if(x.roundRect)x.roundRect(cx,cy,cw,ch,r);else x.rect(cx,cy,cw,ch);x.fill();x.restore();
+ if(img){x.save();x.beginPath();if(x.roundRect)x.roundRect(cx,cy,cw,ch,r);else x.rect(cx,cy,cw,ch);x.clip();
   const sc=Math.max(cw/img.width,ch/img.height),dw=img.width*sc,dh=img.height*sc;
   x.drawImage(img,cx+(cw-dw)/2,cy+(ch-dh)/2,dw,dh);x.restore();}
 }
@@ -985,21 +999,27 @@ async function makeShareCard(it,kind,styleId){
   wrapLines(x,d.excerpt,W-144,3).forEach(l=>{x.fillText(l,W-72,y);y+=56});
   cardFooter(x,W,H,p.accent,p.main);
  }
- return new Promise(res=>cv.toBlob(b=>res({blob:b,data:d,style}),'image/png'));
+ let blob=await withTimeout(new Promise(res=>cv.toBlob(res,'image/png')),3000);
+ if(!blob){ // נפילה: JPEG דרך dataURL, אם toBlob נתקע או נכשל
+  const bin=atob(cv.toDataURL('image/jpeg',.92).split(',')[1]),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  blob=new Blob([bytes],{type:'image/jpeg'});
+ }
+ return {blob,data:d,style};
 }
 async function renderShareCard(wrap,it,kind,style){
  const preview=wrap.querySelector('.share-preview');
  preview.innerHTML='<span class="share-loading">יוצר כרטיס…</span>';
- const ib=wrap.querySelector('#shareImgBtn'),db=wrap.querySelector('#shareDlBtn');
- ib.disabled=true;db.disabled=true;
+ const ib=wrap.querySelector('#shareImgBtn');
+ ib.disabled=true;
  const {blob,data}=await makeShareCard(it,kind,style);
  if(!document.getElementById('shareSheet'))return;
  if(shareState?.url)URL.revokeObjectURL(shareState.url);
  const url=URL.createObjectURL(blob);
  shareState={blob,url,it,kind,data,style};
  preview.innerHTML=`<img src="${url}" alt="כרטיס שיתוף מעוצב לגיליון ${it.issue}">`;
- ib.disabled=false;db.disabled=false;
- ib.onclick=shareCardImage;db.onclick=downloadCardImage;
+ ib.disabled=false;
+ ib.onclick=shareCardImage;
  wrap.querySelectorAll('.share-style-btn').forEach(b=>{
   const on=b.dataset.style===style;
   b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
@@ -1021,9 +1041,8 @@ async function openShareSheet(id,kind){
    <div class="share-btns">
     <button type="button" class="btn burg share-wide" id="shareImgBtn" disabled>שיתוף תמונה וקישור</button>
     ${kind==='issue'
-      ?`<button type="button" class="btn ghost" onclick="shareIssueText('${id}')">שיתוף רגיל</button>`
+      ?`<button type="button" class="btn ghost share-wide" onclick="shareIssueText('${id}')">שיתוף רגיל</button>`
       :`<button type="button" class="btn ghost" onclick="shareFullSection('${id}','${kind}Card')">שיתוף רגיל בוואטסאפ</button>`}
-    <button type="button" class="btn ghost" id="shareDlBtn" disabled>הורדת התמונה</button>
     ${kind==='issue'?''
       :`<button type="button" class="btn ghost share-wide" onclick="copyFullSection('${id}','${kind}Card')">העתקת טקסט מלא</button>`}
    </div></div>`;
